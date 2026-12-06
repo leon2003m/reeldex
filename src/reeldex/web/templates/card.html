@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="{{ lang | default('en') }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>{{ c.title }} - {{ _("Card") }} - reeldex</title>
+<link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ static_url('card.css') }}">
+</head>
+<body>
+<div class="bar noprint">
+  <a class="btn" href="/entries/{{ c.id }}">&larr; {{ _("Back to entry") }}</a>
+  <button type="button" class="btn primary" id="card-png" data-json="/entries/{{ c.id }}/card.json"
+    data-servings="{{ _('Servings') }}" data-ingredients="{{ _('Ingredients') }}" data-steps="{{ _('Steps') }}"
+    data-more="{{ _('+%(n)s more', n='{n}') }}" data-failed="{{ _('Could not render the image.') }}"
+    data-rendering="{{ _('Rendering...') }}">{{ _("Download PNG") }}</button>
+  <button type="button" class="btn" id="card-share" hidden>{{ _("Share image") }}</button>
+  <button type="button" class="btn" id="card-print">{{ _("Print / Save as PDF") }}</button>
+  <span class="status" id="card-status" role="status"></span>
+</div>
+<article class="xcard">
+  {% if c.photo %}<img class="xc-photo" src="{{ c.photo }}" alt="">{% else %}<div class="xc-photo none"></div>{% endif %}
+  <div class="xc-body">
+    <div class="xc-meta"><span class="xc-badge">{{ c.type }}</span>{% if c.kind %}<span>{{ c.kind }}</span>{% endif %}{% if c.category %}<span>{{ c.category }}</span>{% endif %}</div>
+    <h1>{{ c.title }}</h1>
+    {% if c.where %}<p class="xc-where">{{ c.where }}</p>{% endif %}
+    {% if c.servings %}<p class="xc-where">{{ _("Servings") }}: {{ c.servings }}</p>{% endif %}
+    {% if c.summary %}<p class="xc-sum">{{ c.summary }}</p>{% endif %}
+    {% if c.highlights %}<ul class="xc-chips">{% for h in c.highlights %}<li>{{ h }}</li>{% endfor %}</ul>{% endif %}
+    {% if c.ingredients %}<h2>{{ _("Ingredients") }}</h2>
+    <ul class="xc-ing">{% for i in c.ingredients %}<li><b>{{ i.amount }}</b> {{ i.item }}</li>{% endfor %}</ul>{% endif %}
+    {% if c.steps %}<h2>{{ _("Steps") }}</h2><ol class="xc-steps">{% for s in c.steps %}<li>{{ s }}</li>{% endfor %}</ol>{% endif %}
+    <footer class="xc-foot">
+      <span>{{ c.author }}{% if c.author and c.platform %} &middot; {% endif %}{{ c.platform }}</span>
+      <span class="xc-brand">reeldex</span>
+    </footer>
+  </div>
+</article>
+<script src="{{ static_url('card.js') }}" defer></script>
+</body>
+</html>

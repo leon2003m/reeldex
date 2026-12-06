@@ -1,0 +1,11 @@
+[global]
+server_name = "reeldex.local"
+address = ["0.0.0.0"]   # inside container only; host port is bound to 127.0.0.1
+port = 8008
+database_path = "/var/lib/tuwunel"
+allow_federation = false
+allow_registration = true
+registration_token_file = "/etc/tuwunel/reg_token"
+allow_encryption = true
+new_user_displayname_suffix = ""   # Tuwunel default appends a heart emoji
+rocksdb_allow_fallocate = false

@@ -1,0 +1,270 @@
+[
+ {
+  "kind": "Listing",
+  "data": {
+   "children": [
+    {
+     "kind": "t3",
+     "data": {
+      "id": "abc123",
+      "title": "Best ramen in Munich?",
+      "author": "noodlefan",
+      "subreddit": "munich",
+      "selftext": "Visiting next week.\n\nNo tourist traps please.",
+      "is_self": true,
+      "url": "https://www.reddit.com/r/munich/comments/abc123/best_ramen/",
+      "score": 321,
+      "created_utc": 1731000000,
+      "permalink": "/r/munich/comments/abc123/best_ramen/",
+      "is_video": false
+     }
+    }
+   ]
+  }
+ },
+ {
+  "kind": "Listing",
+  "data": {
+   "children": [
+    {
+     "kind": "t1",
+     "data": {
+      "id": "c1",
+      "author": "alice",
+      "body": "Try Ramen Ichiban near the station, the broth is great.",
+      "score": 50,
+      "depth": 0,
+      "stickied": false,
+      "distinguished": null,
+      "created_utc": 1731000000,
+      "replies": {
+       "kind": "Listing",
+       "data": {
+        "children": [
+         {
+          "kind": "t1",
+          "data": {
+           "id": "c2",
+           "author": "[deleted]",
+           "body": "[deleted]",
+           "score": 0,
+           "depth": 1,
+           "stickied": false,
+           "distinguished": null,
+           "created_utc": 1731000001,
+           "replies": {
+            "kind": "Listing",
+            "data": {
+             "children": [
+              {
+               "kind": "t1",
+               "data": {
+                "id": "c3",
+                "author": "bob",
+                "body": "I disagree, it got worse lately.",
+                "score": -3,
+                "depth": 2,
+                "stickied": false,
+                "distinguished": null,
+                "created_utc": 1731000002,
+                "replies": {
+                 "kind": "Listing",
+                 "data": {
+                  "children": [
+                   {
+                    "kind": "t1",
+                    "data": {
+                     "id": "c4",
+                     "author": "carol",
+                     "body": "Went last month, it was fine. Get the miso ramen.",
+                     "score": 12,
+                     "depth": 3,
+                     "stickied": false,
+                     "distinguished": null,
+                     "created_utc": 1731000003,
+                     "replies": {
+                      "kind": "Listing",
+                      "data": {
+                       "children": [
+                        {
+                         "kind": "t1",
+                         "data": {
+                          "id": "r1",
+                          "author": "dave",
+                          "body": "Seconded, the miso is the best thing on the menu.",
+                          "score": 30,
+                          "depth": 4,
+                          "stickied": false,
+                          "distinguished": null,
+                          "created_utc": 1731000004,
+                          "replies": ""
+                         }
+                        },
+                        {
+                         "kind": "t1",
+                         "data": {
+                          "id": "r2",
+                          "author": "erin",
+                          "body": "lol",
+                          "score": 40,
+                          "depth": 4,
+                          "stickied": false,
+                          "distinguished": null,
+                          "created_utc": 1731000004,
+                          "replies": ""
+                         }
+                        },
+                        {
+                         "kind": "t1",
+                         "data": {
+                          "id": "r3",
+                          "author": "RemindMeBot",
+                          "body": "I will be messaging you in 1 day to remind you.",
+                          "score": 25,
+                          "depth": 4,
+                          "stickied": false,
+                          "distinguished": null,
+                          "created_utc": 1731000004,
+                          "replies": ""
+                         }
+                        },
+                        {
+                         "kind": "t1",
+                         "data": {
+                          "id": "r4",
+                          "author": "frank",
+                          "body": "Unpopular take: too salty for me.",
+                          "score": 0,
+                          "depth": 4,
+                          "stickied": false,
+                          "distinguished": null,
+                          "created_utc": 1731000004,
+                          "replies": ""
+                         }
+                        },
+                        {
+                         "kind": "t1",
+                         "data": {
+                          "id": "r5",
+                          "author": "gina",
+                          "body": "Also try the gyoza as a side dish.",
+                          "score": 8,
+                          "depth": 4,
+                          "stickied": false,
+                          "distinguished": null,
+                          "created_utc": 1731000004,
+                          "replies": {
+                           "kind": "Listing",
+                           "data": {
+                            "children": [
+                             {
+                              "kind": "t1",
+                              "data": {
+                               "id": "rr1",
+                               "author": "hank",
+                               "body": "The gyoza are frozen though.",
+                               "score": 4,
+                               "depth": 5,
+                               "stickied": false,
+                               "distinguished": null,
+                               "created_utc": 1731000005,
+                               "replies": ""
+                              }
+                             },
+                             {
+                              "kind": "t1",
+                              "data": {
+                               "id": "rr2",
+                               "author": "ivy",
+                               "body": "Not in my experience, they are handmade.",
+                               "score": 9,
+                               "depth": 5,
+                               "stickied": false,
+                               "distinguished": null,
+                               "created_utc": 1731000005,
+                               "replies": ""
+                              }
+                             }
+                            ]
+                           }
+                          }
+                         }
+                        },
+                        {
+                         "kind": "t1",
+                         "data": {
+                          "id": "r6",
+                          "author": "jon",
+                          "body": "Prices went up a bit recently.",
+                          "score": 5,
+                          "depth": 4,
+                          "stickied": false,
+                          "distinguished": null,
+                          "created_utc": 1731000004,
+                          "replies": ""
+                         }
+                        },
+                        {
+                         "kind": "t1",
+                         "data": {
+                          "id": "r7",
+                          "author": "kim",
+                          "body": "Cash only, bring some.",
+                          "score": 7,
+                          "depth": 4,
+                          "stickied": false,
+                          "distinguished": null,
+                          "created_utc": 1731000004,
+                          "replies": ""
+                         }
+                        },
+                        {
+                         "kind": "t1",
+                         "data": {
+                          "id": "r8",
+                          "author": "lee",
+                          "body": "Queue at 12:00 is long, go early.",
+                          "score": 6,
+                          "depth": 4,
+                          "stickied": false,
+                          "distinguished": null,
+                          "created_utc": 1731000004,
+                          "replies": ""
+                         }
+                        },
+                        {
+                         "kind": "more",
+                         "data": {
+                          "count": 12,
+                          "children": [
+                           "zz1",
+                           "zz2"
+                          ],
+                          "id": "_",
+                          "depth": 1
+                         }
+                        }
+                       ]
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               }
+              }
+             ]
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+]

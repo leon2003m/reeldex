@@ -1,0 +1,45 @@
+# SearXNG for reeldex (place web-search fallback). Only the worker calls it, over the compose network.
+# secret_key comes from SEARXNG_SECRET (deploy/dev/.env, never committed).
+#
+# Engines: only keyless, non-Google ones. Tested from inside the stack 2026-11-10: Bing, Yahoo and
+# DuckDuckGo answer; GMX, Brave and Qwant were suspended (CAPTCHA / too many requests / access
+# denied) from this host and mojeek / startpage returned nothing, so they stay out. GMX is kept:
+# it is suspended automatically when it refuses and may answer from other networks. Disabled
+# engines are not queried at all. Wikipedia answers nothing for place queries.
+# The worker only keeps a modest spacing between searches and backs off when searches keep
+# failing (REELDEX_SEARCH_* in config.py, websearch.py).
+use_default_settings:
+  engines:
+    keep_only: [bing, yahoo, duckduckgo, gmx, bing images, wikicommons.images]
+general:
+  instance_name: reeldex-search
+  enable_metrics: false
+search:
+  formats: [html, json]
+  default_lang: de
+  # Engines that refuse us are left alone for a while, but not for a day: a one-off block
+  # should not silence place search until tomorrow. (Seconds.)
+  suspended_times:
+    SearxEngineAccessDenied: 3600
+    SearxEngineCaptcha: 3600
+    SearxEngineTooManyRequests: 1800
+outgoing:
+  request_timeout: 8.0
+  max_request_timeout: 12.0
+server:
+  limiter: false
+  public_instance: false
+  image_proxy: false
+engines:
+  - name: bing
+    disabled: false
+  - name: yahoo
+    disabled: false
+  - name: duckduckgo
+    disabled: false
+  - name: gmx
+    disabled: false
+  - name: bing images
+    disabled: false
+  - name: wikicommons.images
+    disabled: false

@@ -1,0 +1,19 @@
+{# "In this answer" pane for the newest answer. `v` may be None. #}
+{% from "macros.html" import lead %}
+{% if v and v.refs %}
+  {% set n = v.refs | length %}
+  {% set count = ngettext("%(n)s place", "%(n)s places", n) if v.n_places == n else ngettext("%(n)s item", "%(n)s items", n) %}
+  <p class="ask-aside-label">{{ _("In this answer") }} &middot; {{ count }}</p>
+  {% if v.points %}
+  <div class="map ask-map" data-map="ask" data-points='{{ v.points | tojson }}' data-tiles="{{ 1 if tiles_ok else 0 }}" data-tiles-url="{{ TILES_ROUTE }}"></div>
+  {% if v.unpinned %}<p class="ask-aside-note">{{ ngettext('%(n)s place has no exact position and is not shown.', '%(n)s places have no exact position and are not shown.', v.unpinned) }}</p>{% endif %}
+  {% endif %}
+  <ul class="ask-aside-list">
+  {% for it in v.refs %}{% set e = it.row %}{% set title = e | entry_title %}
+    <li><a class="ask-aside-row" href="/entries/{{ e.id }}">{{ lead(e.payload | photo_url, title, e.type) }}<span class="txt"><span class="name">{{ title }}</span>{% set meta = e | entry_meta %}{% if meta %}<span class="meta">{{ meta }}</span>{% endif %}{% if it.dates %}<span class="meta">{% for d in it.dates[:2] %}{{ d | span_text }}{% if not loop.last %} &middot; {% endif %}{% endfor %}{% if it.dates | length > 2 %} &hellip;{% endif %}</span>{% endif %}</span><span class="ask-aside-n mono">{{ it.n }}</span></a></li>
+  {% endfor %}
+  </ul>
+{% else %}
+  <p class="ask-aside-label">{{ _("In this answer") }}</p>
+  <p class="ask-aside-note">{{ _("Items the answer refers to appear here.") }}</p>
+{% endif %}

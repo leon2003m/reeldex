@@ -1,0 +1,47 @@
+{# The owner's location editor for a place (included by entry.html). Needs e, loc_error, can_search_places. #}
+{% set located = e.lat is not none and e.lon is not none %}
+<section class="loc-edit" id="location" data-loc data-search-url="/entries/{{ e.id }}/location/search"
+  data-t-none="{{ _('No places found. Try another name or enter the coordinates.') }}"
+  data-t-down="{{ _('The place search is not available right now. Enter the coordinates below instead.') }}"
+  data-t-busy="{{ _('Searching...') }}"
+  data-t-retry="{{ _('Try again') }}">
+  <h2 class="label">{{ _("Location") }}</h2>
+  {% if located %}
+  <p class="loc-now">{% if e.geo_source == 'manual' %}<span class="faint">{{ _("Set by you") }}:</span> {% endif %}{{ e.geo_label or ('%.5f, %.5f' | format(e.lat, e.lon)) }}</p>
+  {% else %}<p class="faint">{{ _("No location yet.") }}</p>{% endif %}
+  {% if loc_error %}<p class="err-box" role="alert">{{ _("Those coordinates are not valid. Latitude is between -90 and 90, longitude between -180 and 180.") }}</p>{% endif %}
+  <details class="loc-form"{% if loc_error %} open{% endif %}>
+    <summary class="loc-action">{{ _("Change location") if located else _("Set location") }}</summary>
+    {% if can_search_places %}
+    <div class="loc-search" data-loc-search hidden>
+      <label for="loc-q">{{ _("Search for a place") }}</label>
+      <div class="loc-combo" data-loc-combo>
+        <div class="loc-row">
+          <div class="loc-field">
+            <input id="loc-q" type="search" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="loc-list" data-loc-q>
+            <span class="loc-spin" aria-hidden="true" data-loc-spin hidden></span>
+          </div>
+          <button type="button" class="btn" data-loc-go>{{ _("Search") }}</button>
+        </div>
+        <ul class="loc-results" id="loc-list" role="listbox" aria-label="{{ _('Places found') }}" data-loc-results hidden></ul>
+      </div>
+      <p class="loc-sr" role="status" aria-live="polite" data-loc-status></p>
+    </div>
+    {% endif %}
+    <form method="post" action="/entries/{{ e.id }}/location" class="loc-coords" data-loc-form>
+      <p class="faint">{{ _("Or enter the coordinates yourself, for example copied from a map app.") }}</p>
+      <div class="loc-row">
+        <div><label for="loc-lat">{{ _("Latitude") }}</label><input id="loc-lat" name="lat" type="text" inputmode="decimal" autocomplete="off" required maxlength="24"></div>
+        <div><label for="loc-lon">{{ _("Longitude") }}</label><input id="loc-lon" name="lon" type="text" inputmode="decimal" autocomplete="off" required maxlength="24"></div>
+      </div>
+      <label for="loc-label">{{ _("Name of the spot (optional)") }}</label>
+      <input id="loc-label" name="label" type="text" maxlength="200" autocomplete="off">
+      <button type="submit" class="btn primary">{{ _("Save location") }}</button>
+    </form>
+  </details>
+  {% if located %}
+  <form method="post" action="/entries/{{ e.id }}/location/remove" class="loc-remove">
+    <button type="submit" class="loc-action loc-destructive">{{ _("Remove location") }}</button>
+  </form>
+  {% endif %}
+</section>

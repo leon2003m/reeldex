@@ -1,0 +1,32 @@
+{# The menu card of a place (included by entry.html, place). Needs site, e. The website itself is a pill in the action row. #}
+{% from "macros.html" import ext_link, icon %}
+{% macro dish(d) %}<li class="dish"><span class="dish-name">{{ d.name }}</span><span class="dish-price">{{ d.price }}</span>{% if d.desc %}<span class="dish-desc">{{ d.desc }}</span>{% endif %}</li>{% endmacro %}
+{% if site and site.menu and (site.dishes or site.has_pdf) %}
+{% set shown = 6 %}
+{% set dishes = site.dishes %}
+<section class="menu-card" id="website" aria-labelledby="menu-h">
+  <header class="menu-head">
+    <h2 class="label" id="menu-h">{{ _("Menu") }}</h2>
+    <p class="menu-meta">{% if site.menu_host %}<span class="menu-host">{{ site.menu_host }}</span>{% endif %}{% if site.menu_fetched_at %}<span class="menu-date">{{ site.menu_fetched_at | short_date }}</span>{% endif %}{% if site.portal %}<span class="menu-chip">{{ _("Third-party source") }}</span>{% endif %}</p>
+  </header>
+  {% if site.has_pdf %}<a class="btn menu-pdf-btn" href="/entries/{{ e.id }}/menu.pdf" target="_blank" rel="noopener">{{ _("Open PDF") }}{{ icon('external') }}</a>{% endif %}
+  {% if dishes %}
+  <ul class="dishes">
+    {% for d in dishes[:shown] %}{{ dish(d) }}{% endfor %}
+  </ul>
+  {% if dishes | length > shown %}
+  <details class="menu-more">
+    <summary class="menu-toggle"><span class="more-closed">{{ _("Full menu · %(n)s dishes", n=dishes | length) }}</span><span class="more-open">{{ _("Show less") }}</span>{{ icon('chevron-down') }}</summary>
+    <ul class="dishes rest">
+      {% for d in dishes[shown:] %}{{ dish(d) }}{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% endif %}
+  <footer class="menu-foot">
+    {% if site.portal %}<p class="menu-hint">{{ _("Copy from another site, it may be out of date.") }}</p>{% endif %}
+    {% set src = site.menu_url | safe_url %}
+    {% if src %}<a class="menu-src" href="{{ src }}" target="_blank" rel="noopener noreferrer nofollow">{% if site.portal %}{{ _("View on %(portal)s", portal=site.portal) }}{% else %}{{ _("Menu on the website") }}{% endif %}{{ icon('external') }}</a>{% endif %}
+  </footer>
+</section>
+{% endif %}

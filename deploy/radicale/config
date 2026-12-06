@@ -1,0 +1,32 @@
+# Plain HTTP inside the `calendar` network; the reverse proxy terminates TLS.
+[server]
+hosts = 0.0.0.0:5232
+max_connections = 20
+
+[auth]
+type = htpasswd
+htpasswd_filename = /data/users/htpasswd
+htpasswd_encryption = bcrypt
+# the worker rewrites the file; Radicale notices a changed mtime/size and re-reads it
+htpasswd_cache = True
+# bcrypt is slow on purpose and calendar apps send bursts of requests: remember a verified login
+# for a short time. A removed login therefore keeps working for at most this long.
+cache_logins = True
+cache_successful_logins_expiry = 60
+cache_failed_logins_expiry = 60
+# a failed login is answered late (slows guessing)
+delay = 1
+
+[rights]
+type = from_file
+file = /etc/radicale/rights
+
+[storage]
+type = multifilesystem
+filesystem_folder = /data/collections
+
+[web]
+type = none
+
+[logging]
+level = info

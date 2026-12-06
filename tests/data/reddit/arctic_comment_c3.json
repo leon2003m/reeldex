@@ -1,0 +1,17 @@
+{
+ "data": [
+  {
+   "id": "c3",
+   "author": "bob",
+   "body": "I disagree, it got worse lately.",
+   "score": -3,
+   "depth": 2,
+   "stickied": false,
+   "distinguished": null,
+   "created_utc": 1731000002,
+   "parent_id": "t1_c2",
+   "link_id": "t3_abc123",
+   "name": "t1_c3"
+  }
+ ]
+}

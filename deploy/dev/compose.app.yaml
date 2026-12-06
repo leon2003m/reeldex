@@ -1,0 +1,220 @@
+# reeldex pipeline worker + Matrix bot as containers. Overlay on compose.yaml (same project/network):
+#   docker compose -f deploy/dev/compose.yaml -f deploy/dev/compose.app.yaml up -d --build worker bot
+#
+# Self-contained: no AI-stack networks. Services are addressed by name on the default network
+# (postgres, embed, photon, searxng). Own SearXNG: deploy/searxng/settings.yml, secret in
+# SEARXNG_SECRET (deploy/dev/.env). LLM: an OpenAI-compatible server over HTTPS (STACK_LLM_BASE_URL), verified
+# against your internal root CA mounted from deploy/dev/ca (STACK_LLM_CA_NAME), DNS via Docker's resolver.
+# Matrix: plain URL from REELDEX_MATRIX_HOMESERVER_URL (deploy/dev/.env); use an HTTPS hostname once
+# Matrix moves to its own server. External networks reeldex-asr_default (asr) belongs to reeldex's own
+# ASR project; folding it into one stack is a later step. Worker and bot both use asr.
+# Only ONE bot may use var/matrix-store at a time: stop any host `reeldex bot` before starting `bot`.
+# Updates: new image + restart is enough; every long-running service applies pending migrations
+# on start (REELDEX_AUTO_MIGRATE, default on).
+# One-off CLI: docker compose -f deploy/dev/compose.yaml -f deploy/dev/compose.app.yaml run --rm --no-deps worker status <id>
+#
+# State (owner 1000, containers run as 1000): var/media, var/vault, var/matrix-store (rw);
+# secrets/ (ro: matrix.json, llm/llm_api_key, <platform>.cookies.txt).
+# Calendar out (service `radicale`): var/calendar/collections (the worker writes the .ics files, Radicale
+# reads them) and var/calendar/users (the logins file; the web app and worker write it, Radicale reads
+# it). Create both first, owner 1000 (var/ is gitignored):
+#   install -d -o 1000 -g 1000 -m 750 var/calendar/collections var/calendar/users
+# Log files: var/logs (the host dir must exist, owner 1000, or docker creates it as root and the
+# processes cannot write: they then warn on stderr and keep running without a file):
+#   install -d -o 1000 -g 1000 -m 750 var/logs
+# Radicale lives alone with Traefik on `calendar-edge`: no Postgres, no reeldex env vars or secrets.
+x-reeldex: &reeldex
+  build:
+    context: ../..
+    dockerfile: deploy/worker/Dockerfile
+  image: reeldex:dev
+  restart: unless-stopped
+  user: "1000:1000"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:size=2g,uid=1000,gid=1000,mode=1777
+  environment: &reeldex-env
+    REELDEX_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    REELDEX_LLM_BASE_URL: ${STACK_LLM_BASE_URL:?set STACK_LLM_BASE_URL in deploy/dev/.env}
+    REELDEX_LLM_CA_FILE: /etc/reeldex/ca/${STACK_LLM_CA_NAME:?set STACK_LLM_CA_NAME in deploy/dev/.env}
+    # Passed through explicitly from deploy/dev/.env (no env_file: keeps DB/SearXNG secrets out).
+    REELDEX_LLM_CHAT_PATH: ${REELDEX_LLM_CHAT_PATH:?}
+    REELDEX_LLM_MODELS_PATH: ${REELDEX_LLM_MODELS_PATH:?}
+    REELDEX_LLM_MODEL: ${REELDEX_LLM_MODEL:-}
+    REELDEX_GEOCODER: ${REELDEX_GEOCODER:?}
+    REELDEX_MATRIX_ALLOWED_USERS: ${REELDEX_MATRIX_ALLOWED_USERS:-}
+    REELDEX_EMBED_BASE_URL: http://embed:8080
+    REELDEX_PHOTON_URL: http://photon:2322
+    REELDEX_ASR_BASE_URL: http://asr:9000
+    REELDEX_SEARCH_URL: http://searxng:8080
+    REELDEX_MATRIX_HOMESERVER: ${REELDEX_MATRIX_HOMESERVER_URL:?set REELDEX_MATRIX_HOMESERVER_URL in deploy/dev/.env}
+    REELDEX_MEDIA_DIR: /data/media
+    REELDEX_VAULT_DIR: /data/vault
+    REELDEX_WEB_ENTRY_IMAGE_DIR: /data/entry-images  # purge removes files of deleted photos
+    REELDEX_SECRETS_DIR: /run/secrets/reeldex
+    REELDEX_LLM_API_KEY_FILE: /run/secrets/reeldex/llm/llm_api_key  # rotated by token-rotate
+    REELDEX_MATRIX_STORE_DIR: /data/matrix-store
+    REELDEX_CALENDAR_DIR: /data/calendar  # bot and telegram mount neither and never use it
+    REELDEX_CALENDAR_USERS_DIR: /data/calendar-users
+    REELDEX_CALDAV_URL: ${REELDEX_CALDAV_URL:-}  # empty: calendar out is off
+    REELDEX_LOG_DIR: /data/logs  # one file per process (worker.log, bot.log, telegram.log), 30 days, gzip
+  volumes:
+    - ../../var/media:/data/media
+    - ../../var/vault:/data/vault
+    - ../../var/entry-images:/data/entry-images  # same directory the web app writes (owner 1000)
+    - ../../secrets:/run/secrets/reeldex:ro
+    - ./ca:/etc/reeldex/ca:ro
+    - ../../var/calendar/collections:/data/calendar
+    - ../../var/calendar/users:/data/calendar-users
+    - ../../var/logs:/data/logs
+  depends_on: [postgres, embed]
+
+services:
+  worker:
+    <<: *reeldex
+    command: ["worker"]
+    networks: [default, asr, redlib, ytdlp]
+    environment:
+      <<: *reeldex-env
+      REELDEX_YTDLP_PROXY: http://ytdlp-egress:3128  # yt-dlp only reaches the video platforms
+      REELDEX_REDDIT_REDLIB_URL: http://redlib:8080  # Reddit source 2 (after the official API)
+    depends_on: [postgres, embed, searxng, ytdlp-egress]
+
+  # Egress proxy for yt-dlp only (Squid, domain allowlist, no private ranges; see deploy/ytdlp-egress/
+  # and deploy/prod/README.md). The worker reaches it over the internal network `ytdlp`; only the proxy
+  # also sits on `ytdlp-out`, which has internet access. No published port, no secrets, no reeldex env.
+  # Squid runs as its own user `proxy` (13): the image entrypoint's setgid step needs caps we drop.
+  ytdlp-egress:
+    image: ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029  # Canonical Squid 6.13
+    restart: unless-stopped
+    user: "13:13"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:uid=13,gid=13
+      - /run:uid=13,gid=13
+      - /var/spool/squid:uid=13,gid=13
+      - /var/log/squid:uid=13,gid=13
+    volumes:
+      - ../ytdlp-egress/squid.conf:/etc/squid/squid.conf:ro
+      - ../ytdlp-egress/allowed-domains.txt:/etc/squid/allowed-domains.txt:ro
+    networks: [ytdlp, ytdlp-out]
+    healthcheck:
+      test: ["CMD-SHELL", "squid -k check -f /etc/squid/squid.conf || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # CalDAV server for the outbound calendar (read-only for the owner, see deploy/radicale/). Own
+  # internal network shared only with Traefik, no way out, no published port, no secrets, and it does
+  # not depend on any reeldex service: the calendar and the app can each be down without the other.
+  radicale:
+    build:
+      context: ../..
+      dockerfile: deploy/radicale/Dockerfile
+    image: reeldex-radicale:dev
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=64m,uid=1000,gid=1000,mode=1777
+    volumes:
+      - ../../var/calendar/collections:/data/collections
+      - ../../var/calendar/users:/data/users:ro
+    networks:
+      calendar-edge:  # Traefik reaches Radicale here and nothing else
+        aliases: [reeldex-radicale]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 5232), 3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Redlib, Nachtalb fork (github.com/Nachtalb/redlib; upstream redlib-org is blocked by Reddit
+  # since 2026, issues #609/#612): a private Reddit front end the worker reads Reddit posts from
+  # when no official API credentials exist (before the Arctic Shift archive). It must reach
+  # reddit.com, so its network `redlib` is NOT internal; it holds only redlib and the worker,
+  # which is the only service that talks to it. No published port, no secrets, no reeldex env.
+  # Third-party code with egress, so it runs under the sysbox-runc runtime (user namespace,
+  # container root is not host root) as the image's own non-root user 65532. A forced
+  # `user: nobody` breaks it (its workdir is /home/nonroot).
+  # A hard host crash can break its sysbox rootfs state (exit 126 on start); the user unit
+  # deploy/dev/systemd/reeldex-dev-redlib-fresh.service recreates it at every boot.
+  redlib:
+    image: ghcr.io/nachtalb/redlib:sha-60c8fcd@sha256:6d2148ade189a0b21358152456b86640c89948a730e7e8d9ff96752bbcffae50
+    runtime: sysbox-runc
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      REDLIB_ROBOTS_DISABLE_INDEXING: "on"
+      REDLIB_BANNER: ""
+      REDLIB_DEFAULT_HIDE_AWARDS: "on"
+      REDLIB_DEFAULT_USE_HLS: "on"  # video posts carry the HLS playlist (video with audio)
+      REDLIB_DEFAULT_SHOW_NSFW: "on"  # a saved post is the owner's choice; nothing is hidden
+      REDLIB_DEFAULT_AUTOPLAY_VIDEOS: "off"
+    networks: [redlib]
+
+  searxng:
+    image: searxng/searxng:2026.9.25-d8ae3abd5@sha256:38ed750807fb00c26047e51896b50f83e7843d120d9e65f950770305f62c7111
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in deploy/dev/.env}
+    volumes:
+      - ../searxng/settings.yml:/etc/searxng/settings.yml:ro
+    tmpfs:
+      - /var/cache/searxng:uid=977,gid=977
+      - /tmp
+
+  bot:
+    <<: *reeldex
+    command: ["bot"]
+    networks: [default, asr]
+    volumes:
+      - ../../var/media:/data/media
+      - ../../var/vault:/data/vault  # "weg 2 4" deletes vault notes (removal.remove_entries)
+      - ../../var/matrix-store:/data/matrix-store
+      - ../../var/logs:/data/logs
+      - ../../secrets:/run/secrets/reeldex:ro
+      - ./ca:/etc/reeldex/ca:ro
+
+  # Optional Telegram capture bot (long polling, no inbound port). Never started by a plain `up`:
+  #   docker compose ... --profile telegram up -d --build telegram
+  # Needs secrets/telegram_bot_token; REELDEX_TELEGRAM_ALLOWED_USERS (numeric id=user) only seeds links.
+  # No matrix-store and no CA bundle: it neither speaks Matrix nor calls the LLM. Runs apart
+  # from the Matrix bot, so either can be down without affecting the other.
+  telegram:
+    <<: *reeldex
+    profiles: ["telegram"]
+    command: ["telegram"]
+    networks: [default, asr]
+    environment:
+      <<: *reeldex-env
+      REELDEX_TELEGRAM_ALLOWED_USERS: ${REELDEX_TELEGRAM_ALLOWED_USERS:-}
+      REELDEX_TELEGRAM_BOT_TOKEN_FILE: /run/secrets/reeldex/telegram_bot_token
+    volumes:
+      - ../../var/media:/data/media  # voice memos and files land in media/inbox
+      - ../../var/vault:/data/vault  # "weg 2 4" deletes vault notes (removal.remove_entries)
+      - ../../var/logs:/data/logs
+      - ../../secrets:/run/secrets/reeldex:ro
+
+networks:
+  ytdlp:
+    internal: true  # no way out; only ytdlp-egress and the worker
+  ytdlp-out: {}  # internet access for ytdlp-egress alone
+  redlib: {}  # redlib + worker only (egress to reddit.com needed, so not `internal`)
+  calendar-edge:  # only Traefik and Radicale; created on the system side (system-config)
+    external: true
+    name: reeldex-calendar-edge
+  asr:
+    external: true
+    name: reeldex-asr_default

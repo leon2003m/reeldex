@@ -1,0 +1,15 @@
+{# The collections control on an entry page: tick the lists the entry belongs to, or name a new one.
+   A native <details> and a plain form post, so it works without JS. Needs my_collections. #}
+{% set in_n = my_collections | selectattr('member') | list | length %}
+<section class="entry-colls" id="collections">
+  <details{% if coll_error %} open{% endif %}>
+    <summary class="note-link">{{ ngettext('In %(n)s collection', 'In %(n)s collections', in_n) if in_n else _("Add to a collection") }}</summary>
+    <form method="post" action="/entries/{{ e.id }}/collections">
+      {% if my_collections %}<ul>
+        {% for c in my_collections %}<li><label><input type="checkbox" name="c" value="{{ c.id }}"{% if c.member %} checked{% endif %}> <a href="/collections/{{ c.id }}">{{ c.name }}</a></label></li>{% endfor %}
+      </ul>{% endif %}
+      <input type="text" name="new" maxlength="80" aria-label="{{ _('New collection') }}" placeholder="{{ _('New collection') }}">
+      <button type="submit" class="btn primary">{{ _("Save") }}</button>
+    </form>
+  </details>
+</section>

@@ -1,0 +1,1509 @@
+
+
+<!DOCTYPE html>
+<html lang="en" class="fixed_navbar">
+    <head>
+        
+    
+            <title>
+    
+        Migrating from Proton &#38; Google, what should I self-host next? - r/selfhosted
+    
+</title>
+            <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+            <meta name="description" content="View on Redlib, an alternative private front-end to Reddit.">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            
+		<!-- General PWA -->
+            <meta name="theme-color" content="#1F1F1F">
+		<!-- iOS Application -->
+            <meta name="apple-mobile-web-app-title" content="Redlib">
+            <meta name="apple-mobile-web-app-capable" content="yes">
+            <meta name="apple-mobile-web-app-status-bar-style" content="default">
+		<!-- Android -->
+            <meta name="mobile-web-app-capable" content="yes">
+		<!-- iOS Logo -->
+            <link href="/touch-icon-iphone.png" rel="apple-touch-icon">
+		<!-- OpenSearch description file -->
+            <link rel="search" type="application/opensearchdescription+xml" title="Search Redlib" href="/opensearch.xml">
+		<!-- PWA Manifest -->
+            <link rel="manifest" type="application/json" href="/manifest.json">
+		<!-- RSS feed autodiscovery -->
+            
+            <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico">
+            <link rel="stylesheet" type="text/css" href="/style.css?v=60c8fcd">
+            <script src="/static/keyboardcommands.js?v=60c8fcd"></script>
+            <script src="/autoplayVisible.js?v=60c8fcd" defer></script>
+		<!-- Video quality -->
+            <div id="video_quality" data-value=""></div>
+        
+	<!-- Meta Tags -->
+    <meta name="author" content="u/iLikeVideoGamesAndYT">
+    <meta name="title" content="Migrating from Proton &#38; Google, what should I self-host next? - r/selfhosted">
+    <meta property="og:title" content="Migrating from Proton &#38; Google, what should I self-host next? - r/selfhosted">
+    <meta property="og:description" content="View on Redlib, an alternative private front-end to Reddit.">
+    <meta property="og:url" content="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/">
+    <meta property="twitter:url" content="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/">
+    <meta property="twitter:title" content="Migrating from Proton &#38; Google, what should I self-host next? - r/selfhosted">
+    <meta property="twitter:description" content="View on Redlib, an alternative private front-end to Reddit.">
+    
+        <meta property="og:type" content="website">
+        
+    
+    <script src="/downloadGallery.js?v=60c8fcd" defer></script>
+    <script src="/loadMoreComments.js?v=60c8fcd" defer></script>
+
+    </head><body class="
+                 
+                 
+                  
+                 
+                  fixed_navbar">
+        <div class="top_bars">
+            
+            
+		<!-- NAVIGATION BAR -->
+            <nav class="
+                         fixed_navbar">
+                <div id="logo">
+                    <a id="redlib" href="/"><span id="red">red</span><span id="lib">lib.</span></a>
+                    
+    <details id="feeds">
+        <summary>Feeds</summary>
+        <div id="feed_list">
+            <p>MAIN FEEDS</p>
+            <a href="/">Home</a>
+            
+                <a href="/r/popular">Popular</a>
+                <a href="/r/all">All</a>
+            
+            
+        </div>
+    </details>
+
+                </div>
+                
+    <form action="/r/selfhosted/search" id="searchbox">
+        <input id="search" type="text" name="q" placeholder="Search" title="Search redlib" value="">
+        
+            <div id="inside">
+                <input type="checkbox" name="restrict_sr" id="restrict_sr" checked>
+                <label for="restrict_sr" class="search_label" title="Restrict search to this subreddit">in /r/selfhosted</label>
+            </div>
+        
+        <button class="submit">
+            <svg width="15" viewBox="10 0 100 100" fill="none" stroke-width="10" stroke-linecap="round">
+                <path d="M20 50 H100" />
+                <path d="M75 15 L100 50 L75 85" />
+                &rarr;
+            </svg>
+        </button>
+    </form>
+
+                <div id="links">
+                    <a id="reddit_link" href="#popup">
+                        <span>reddit</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 2L12 22"/>
+                            <path d="M2 6.70587C3.33333 8.07884 3.33333 11.5971 3.33333 11.5971M3.33333 19.647V11.5971M3.33333 11.5971C3.33333 11.5971 5.125 7.47817 8 7.47817C10.875 7.47817 12 8.85114 12 8.85114"/>
+                        </svg>
+                    </a>
+                    
+                        <div class="popup" id="popup">
+        <div class="popup-inner">
+            <h1>You are about to leave Redlib</h1>
+            <p>Do you want to continue?</p>
+            <p id="reddit_url">https://www.reddit.com/r/selfhosted/comments/1xs7z7z/_/?sort=top</p>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 639.24 563">
+                <defs>
+                    <style>.cls-1{fill:#000000;}.cls-2{fill:#f8aa00;}</style>
+                </defs>
+                <path class="cls-2" d="M322.03,0c1.95,2.5,4.88,.9,7.33,1.65,10.5,3.21,17.65,10.39,22.83,19.35,93.64,162.06,186.98,324.29,280.25,486.56,15.73,20.19,2.49,51.27-22.92,54.37-1.21,.19-2.72-.54-3.49,1.08H239.03c-70.33-2.43-141.6,.79-212.08-1.74-17.49-4.92-23.16-15.88-26.91-32.26l-.04-1.97C88.74,354.76,194.49,188.2,289.92,18.43c6.2-10.66,15.03-16.94,27.61-17.36,.95-.03,2.05,.18,2.51-1.07h2Zm-2.43,545c94.95-.02,189.9,.04,284.85-.02,11.84-.73,20.75-13.19,16.68-23.55C523.83,355.97,430.74,187.62,332.05,23.07c-7.93-9.02-22.2-6.58-27.23,3.22C230.28,156.11,155.21,285.64,80.41,415.31c-19.88,34.41-39.31,69.07-59.78,103.14-2.43,4.05-4.24,8.8-1.68,14.18,3.92,8.24,9.59,12.37,18.82,12.37,93.95,0,187.9,0,281.85,0Z"/>
+                <path class="cls-1" d="M319.61,545c-93.95,0-187.9,0-281.85,0-9.22,0-14.89-4.13-18.82-12.37-2.56-5.38-.75-10.13,1.68-14.18,20.47-34.07,39.9-68.73,59.78-103.14C155.21,285.64,230.28,156.11,304.82,26.29c5.03-9.8,19.3-12.24,27.23-3.22,98.7,164.55,191.79,332.9,289.1,498.35,4.06,10.36-4.85,22.82-16.68,23.55-94.94,.06-189.9,0-284.85,.02Zm.44-462.31C238.88,223.22,158.17,362.95,77.28,503h485.54c-80.94-140.13-161.61-279.79-242.77-420.31Z"/>
+                <path class="cls-2" d="M320.05,82.69c81.16,140.52,161.83,280.18,242.77,420.31H77.28C158.17,362.95,238.88,223.22,320.05,82.69Zm36.05,118.99c-.14-46.75-68.32-52.32-74.66-4.76,.73,51.49,9.2,102.97,12.63,154.49,1.18,13.14,10.53,21.81,23.32,22.76,13.12,.97,23.89-9.13,24.96-21.58,4.44-49.99,9.4-101.22,13.76-150.91Zm-36.56,271.4c48.8,.76,49.24-74.7-.31-75.47-53.45,3-46.02,78.12,.31,75.47Z"/>
+                <path class="cls-1" d="M356.1,201.67c-4.36,49.69-9.31,100.91-13.76,150.91-1.07,12.45-11.84,22.56-24.96,21.58-12.79-.95-22.14-9.63-23.31-22.76-3.43-51.52-11.9-103-12.63-154.49,6.33-47.53,74.51-42.03,74.66,4.76Z"/>
+                <path class="cls-1" d="M319.54,473.08c-46.34,2.64-53.75-72.47-.31-75.47,49.56,.78,49.1,76.24,.31,75.47Z"/>
+            </svg>
+            <a id="goback" href="#">No, go back!</a>
+            <a id="toreddit" href="https://www.reddit.com/r/selfhosted/comments/1xs7z7z/_/?sort=top" rel="nofollow">Yes, take me to Reddit</a>
+        </div>
+    </div>
+                    
+                    <a id="settings_link" href="/settings?return_to=/r/selfhosted/comments/1xs7z7z/_/?sort=top">
+                        <span>settings</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <title>settings</title>
+                            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                        </svg>
+                    </a>
+                </div>
+            </nav>
+        </div>
+
+		<!-- MAIN CONTENT -->
+        
+            <main>
+                
+    <div id="column_one">
+        <!-- POST CONTENT -->
+    <div class="post highlighted">
+        <p class="post_header">
+            <a class="post_subreddit" href="/r/selfhosted">r/selfhosted</a>
+            <span class="dot">&bull;</span>
+            
+                <a class="post_author " href="/user/iLikeVideoGamesAndYT">u/iLikeVideoGamesAndYT</a>
+            
+            
+            
+            
+                <span class="dot">&bull;</span>
+                <span class="created" title="Nov 09 2026, 23:56:49 UTC">4d ago</span>
+            
+            
+        </p>
+        <h1 class="post_title">
+            
+                <a href="/r/selfhosted/search?q=flair_name%3A%22Need Help%22&restrict_sr=on"
+                   class="post_flair"
+                   style="color:black; background:transparent;"><span>Need Help</span></a>
+            
+            Migrating from Proton &#38; Google, what should I self-host next?
+            
+            
+        </h1>
+
+	<!-- POST MEDIA -->
+	<!-- post_type: self -->
+        
+
+	<!-- POST BODY -->
+        <div class="post_body">
+            <div class="md"><p>TLDR; I&#x27;m looking for recommendations on what to self-host next, as well as Linux and Android client suggestions to go with whatever you suggest. I&#x27;m moving away from Proton and still de-googling but I&#x27;m mostly just in this for the fun of self-hosting, so I don&#x27;t have a specific service in mind. See bottom for hardware details.</p><p>I&#x27;m looking to migrate from Proton after the recent controversy, and since I&#x27;m interested in self-hosting my own stuff, I want to self-host whatever I can. I&#x27;m also still in the process of de-googling. Because of this, I&#x27;m more interested in self-hosting utility services that Google and Proton provide, such as email, calendar, and drive. I&#x27;ve already set up an email and calendar server (via Stalwart) and a private network drive (very basic, no web UI and only accessible from my home network). I use WireGuard to tunnel my email traffic through my VPS with minimal system resources (from Vultr, not self-hosted) to hide my public IP.</p><p>The question is, I&#x27;m not sure what services I actually want to self-host next. My primary reason for doing it is not to migrate from any service in particular (even though that is part of it), it&#x27;s more just because I&#x27;m interested in the self-hosting part alone. The Proton controversy is just the catalyst that made me decide to start self-hosting more.</p><p>I&#x27;m also open to suggestions for clients to use these self-hosted services. For example, I spent a great deal of time looking for the right email clients that worked on Linux and/or Android that have little to no telemetry, have modern UI, allow Gmail, Outlook, and IMAP inboxes, and support E2E encryption. For whatever service you suggest I self-host, I&#x27;m open to suggestions for Linux/Android clients to use with it.</p><p>Some useful info about what I&#x27;ll be hosting on:</p><p>OS: Fedora Linux 43 (open to changing distros, this used to be my daily driver, so I&#x27;d need to figure out what files to save first)</p><p>RAM: 16 GB</p><p>Disk: 512 GB SSD</p><p>CPU: 12th Gen Intel Core i5-1235U @ 4.40 GHz</p><p>GPU: Intel Iris Xe Graphics @ 1.20 GHz (integrated)</p><p>NPU: None</p><p>Keep in mind that this is hosted at my house, so if the service I host requires 24/7 internet connectivity without interruption, it may be a problem since my WiFi does go down briefly every once in a while.</p><p>Where applicable, I would like the option to use encryption and any other high-privacy options.</p><p>Edit: for clarification, I&#x27;m looking to self-host for personal use only. Aside from potentially friends and family, I won&#x27;t be opening these services to the public.</p></div>
+            
+    
+        </div>
+        <div class="post_score" title="32">
+            
+                32
+            
+            <span class="label"> Upvotes</span></div>
+        <div class="post_footer">
+            <ul id="post_links">
+                <li>
+                    <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/">
+                        <span class="desktop_item">perma</span>link
+                    </a>
+                </li>
+                
+                
+                
+    <li>
+        <a
+            
+                href="#popup"
+            
+        >reddit</a>
+
+        
+            <div class="popup" id="popup">
+        <div class="popup-inner">
+            <h1>You are about to leave Redlib</h1>
+            <p>Do you want to continue?</p>
+            <p id="reddit_url">https://www.reddit.com/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/</p>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 639.24 563">
+                <defs>
+                    <style>.cls-1{fill:#000000;}.cls-2{fill:#f8aa00;}</style>
+                </defs>
+                <path class="cls-2" d="M322.03,0c1.95,2.5,4.88,.9,7.33,1.65,10.5,3.21,17.65,10.39,22.83,19.35,93.64,162.06,186.98,324.29,280.25,486.56,15.73,20.19,2.49,51.27-22.92,54.37-1.21,.19-2.72-.54-3.49,1.08H239.03c-70.33-2.43-141.6,.79-212.08-1.74-17.49-4.92-23.16-15.88-26.91-32.26l-.04-1.97C88.74,354.76,194.49,188.2,289.92,18.43c6.2-10.66,15.03-16.94,27.61-17.36,.95-.03,2.05,.18,2.51-1.07h2Zm-2.43,545c94.95-.02,189.9,.04,284.85-.02,11.84-.73,20.75-13.19,16.68-23.55C523.83,355.97,430.74,187.62,332.05,23.07c-7.93-9.02-22.2-6.58-27.23,3.22C230.28,156.11,155.21,285.64,80.41,415.31c-19.88,34.41-39.31,69.07-59.78,103.14-2.43,4.05-4.24,8.8-1.68,14.18,3.92,8.24,9.59,12.37,18.82,12.37,93.95,0,187.9,0,281.85,0Z"/>
+                <path class="cls-1" d="M319.61,545c-93.95,0-187.9,0-281.85,0-9.22,0-14.89-4.13-18.82-12.37-2.56-5.38-.75-10.13,1.68-14.18,20.47-34.07,39.9-68.73,59.78-103.14C155.21,285.64,230.28,156.11,304.82,26.29c5.03-9.8,19.3-12.24,27.23-3.22,98.7,164.55,191.79,332.9,289.1,498.35,4.06,10.36-4.85,22.82-16.68,23.55-94.94,.06-189.9,0-284.85,.02Zm.44-462.31C238.88,223.22,158.17,362.95,77.28,503h485.54c-80.94-140.13-161.61-279.79-242.77-420.31Z"/>
+                <path class="cls-2" d="M320.05,82.69c81.16,140.52,161.83,280.18,242.77,420.31H77.28C158.17,362.95,238.88,223.22,320.05,82.69Zm36.05,118.99c-.14-46.75-68.32-52.32-74.66-4.76,.73,51.49,9.2,102.97,12.63,154.49,1.18,13.14,10.53,21.81,23.32,22.76,13.12,.97,23.89-9.13,24.96-21.58,4.44-49.99,9.4-101.22,13.76-150.91Zm-36.56,271.4c48.8,.76,49.24-74.7-.31-75.47-53.45,3-46.02,78.12,.31,75.47Z"/>
+                <path class="cls-1" d="M356.1,201.67c-4.36,49.69-9.31,100.91-13.76,150.91-1.07,12.45-11.84,22.56-24.96,21.58-12.79-.95-22.14-9.63-23.31-22.76-3.43-51.52-11.9-103-12.63-154.49,6.33-47.53,74.51-42.03,74.66,4.76Z"/>
+                <path class="cls-1" d="M319.54,473.08c-46.34,2.64-53.75-72.47-.31-75.47,49.56,.78,49.1,76.24,.31,75.47Z"/>
+            </svg>
+            <a id="goback" href="#">No, go back!</a>
+            <a id="toreddit" href="https://www.reddit.com/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/" rel="nofollow">Yes, take me to Reddit</a>
+        </div>
+    </div>
+        
+    </li>
+
+
+                
+                
+            </ul>
+            <p>83%<span id="upvoted"> Upvoted</span></p>
+        </div>
+    </div>
+
+		<!-- SORT FORM -->
+        <div id="commentQueryForms">
+            <form id="sort">
+                <p id="comment_count">41 comments <span id="sorted_by">sorted by </span></p>
+                <select name="sort" title="Sort comments by" id="commentSortSelect">
+                    
+        <option value="confidence" >
+            Confidence
+        </option>
+    
+        <option value="top" selected>
+            Top
+        </option>
+    
+        <option value="new" >
+            New
+        </option>
+    
+        <option value="controversial" >
+            Controversial
+        </option>
+    
+        <option value="old" >
+            Old
+        </option>
+    
+                </select>
+                <button id="sort_submit" class="submit">
+                    <svg width="15" viewBox="10 0 100 100" fill="none" stroke-width="10" stroke-linecap="round">
+                        <path d="M20 50 H100" />
+                        <path d="M75 15 L100 50 L75 85" />
+                        &rarr;
+                    </svg>
+                </button>
+            </form>
+      <!-- SEARCH FORM -->
+            <form id="sort">
+                <input id="search" class="commentQuery" type="search" name="q" value="" placeholder="Search comments">
+                <input type="hidden" name="type" value="comment">
+                <button id="comment_search_submit" class="submit" title="Search comments">
+                    <svg width="15" viewBox="10 0 100 100" fill="none" stroke-width="10" stroke-linecap="round">
+                        <path d="M20 50 H100" />
+                        <path d="M75 15 L100 50 L75 85" />
+                        &rarr;
+                    </svg>
+                </button>
+            </form>
+        </div>
+
+        <div id="comments">
+            <div>
+                
+            </div>
+
+		<!-- COMMENTS -->
+            
+            <div class="thread">
+                    
+
+                    
+
+
+    <div id="19sedxkuloffp" class="comment" data-comment-id="19sedxkuloffp">
+        <div class="comment_left">
+            <p class="comment_score" title="Hidden">
+                
+                    •
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" >
+            <summary class="comment_data">
+                
+                    <a class="comment_author moderator " href="/user/asimovs-auditor">u/asimovs-auditor</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sedxkuloffp/?context=3#19sedxkuloffp" class="created" title="Nov 09 2026, 23:56:59 UTC">4d ago</a>
+                <span class="edited" title="Nov 10 2026, 00:00:39 UTC">edited 4d ago</span>
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Expand the replies to this comment to learn how AI was used in this post/project.</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <a class="deeper_replies" href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sedxkuloffp/#thread_nav" data-load="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/?more_cursor=commenttree%3Ad2e5c441%2C%3A%3A1%3Ad1%3At1_19sedxkuloffp&#38;more_query=gql">&rarr; More replies (1)</a>
+
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19seepvp97ns3" class="comment" data-comment-id="19seepvp97ns3">
+        <div class="comment_left">
+            <p class="comment_score" title="0">
+                
+                    0
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <span class="comment_author ">u/[deleted]</span>
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19seepvp97ns3/?context=3#19seepvp97ns3" class="created" title="Nov 10 2026, 00:14:36 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>[deleted] — <a href="https://undelete.pullpush.io/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19seepvp97ns3">view deleted comment</a></p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19seib3wl0y00" class="comment" data-comment-id="19seib3wl0y00">
+        <div class="comment_left">
+            <p class="comment_score" title="3">
+                
+                    3
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/brock0124">u/brock0124</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19seib3wl0y00/?context=3#19seib3wl0y00" class="created" title="Nov 10 2026, 01:35:05 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>To each their own, but I wouldn’t consider it a waste of time if you’re semi-technical and do it for the love of the game. If you send your outbound through a relay, you cut out 90% of the pain in running an email server. Especially if you’re only doing it for yourself and/or your immediate family.</p><p>Sure, you’re still reliant on a 3rd party to send your mail, but you don’t have the prying eyes of  Google/apple/&lt;insert untrustworthy monopoly&gt; training their AI models on your inbox and snooping/selling all your data.</p><p>I’ve run my own email server for a couple years now and haven’t had any headaches after first getting setup.</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19seqq9kyfj8k" class="comment" data-comment-id="19seqq9kyfj8k">
+        <div class="comment_left">
+            <p class="comment_score" title="2">
+                
+                    2
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/svill">u/svill</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19seqq9kyfj8k/?context=3#19seqq9kyfj8k" class="created" title="Nov 10 2026, 04:43:53 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Howdy! Can you expand on the relay aspect? Which one do you use? Any pointers or tutorials you followed to get yours up and running? Thanks in advance!</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19seu6h4rcxsx" class="comment" data-comment-id="19seu6h4rcxsx">
+        <div class="comment_left">
+            <p class="comment_score" title="3">
+                
+                    3
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/anydragon_anyons">u/anydragon_anyons</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19seu6h4rcxsx/?context=3#19seu6h4rcxsx" class="created" title="Nov 10 2026, 06:01:15 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Not who you asked, but I use AWS SES as the outbound relay for my side project&#x27;s domain (receiving is Cloudflare Email Routing). Things I&#x27;d tell anyone setting it up:</p><p>- You start in the SES sandbox: verified recipients only, 200/day. Getting out took 1-2 business days, and the request is mostly about how you handle bounces, so set up bounce handling first.</p><p>- If your DNS is on Cloudflare, keep the DKIM CNAMEs grey-cloud (DNS only). Proxying them breaks DKIM silently.</p><p>- Use a subdomain for MAIL FROM, otherwise it fights with your receiving MX.</p><p>- Skip the SES &quot;get started&quot; wizard. It can publish records to Route53 for you, which quietly adds a hosted zone you pay for monthly.</p><p>Once DNS checked out, domain verification took about 15 minutes for me.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+
+
+    <div id="19sfeozayprfp" class="comment" data-comment-id="19sfeozayprfp">
+        <div class="comment_left">
+            <p class="comment_score" title="2">
+                
+                    2
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/brock0124">u/brock0124</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sfeozayprfp/?context=3#19sfeozayprfp" class="created" title="Nov 10 2026, 13:41:10 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>I use Smtp2Go free tier. It’s super easy to setup and they’ve got great docs for getting started!</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19seerbenspwl" class="comment" data-comment-id="19seerbenspwl">
+        <div class="comment_left">
+            <p class="comment_score" title="17">
+                
+                    17
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/BlazingZebra16215">u/BlazingZebra16215</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19seerbenspwl/?context=3#19seerbenspwl" class="created" title="Nov 10 2026, 00:15:30 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Try self-hosting a Nextcloud instance.</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19seq2wwdo2sg" class="comment" data-comment-id="19seq2wwdo2sg">
+        <div class="comment_left">
+            <p class="comment_score" title="2">
+                
+                    2
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/FifenC0ugar">u/FifenC0ugar</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19seq2wwdo2sg/?context=3#19seq2wwdo2sg" class="created" title="Nov 10 2026, 04:29:21 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Nextcloud kept having issues with updates (I&#x27;m on unraid). I switched to filerun</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19sex2n2t9mw2" class="comment" data-comment-id="19sex2n2t9mw2">
+        <div class="comment_left">
+            <p class="comment_score" title="3">
+                
+                    3
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/OktayAcikalin">u/OktayAcikalin</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sex2n2t9mw2/?context=3#19sex2n2t9mw2" class="created" title="Nov 10 2026, 07:06:07 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Huh OP has Fedora. I have Fedora server edition and nextcloud AIO runs, backups and updates perfectly fine. 🤷🏻‍♂️</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+
+
+    <div id="19sf1gi5uifj7" class="comment" data-comment-id="19sf1gi5uifj7">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Shotokant">u/Shotokant</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sf1gi5uifj7/?context=3#19sf1gi5uifj7" class="created" title="Nov 10 2026, 08:44:26 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>I heard it was problematic. I tried opencloud. Happy with it so far. I&#x27;ve abandoned Onedrive fully now.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sf1namlrl7n" class="comment" data-comment-id="19sf1namlrl7n">
+        <div class="comment_left">
+            <p class="comment_score" title="4">
+                
+                    4
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Admirable-Site-7273">u/Admirable-Site-7273</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sf1namlrl7n/?context=3#19sf1namlrl7n" class="created" title="Nov 10 2026, 08:48:39 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>What is the recent proton controversy ?</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19sfakep7017k" class="comment" data-comment-id="19sfakep7017k">
+        <div class="comment_left">
+            <p class="comment_score" title="7">
+                
+                    7
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/mikkel1156">u/mikkel1156</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sfakep7017k/?context=3#19sfakep7017k" class="created" title="Nov 10 2026, 12:08:38 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Statements that they are AI first and security second.</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19sfbkh1ks55v" class="comment" data-comment-id="19sfbkh1ks55v">
+        <div class="comment_left">
+            <p class="comment_score" title="9">
+                
+                    9
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  op" href="/user/iLikeVideoGamesAndYT">u/iLikeVideoGamesAndYT</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sfbkh1ks55v/?context=3#19sfbkh1ks55v" class="created" title="Nov 10 2026, 12:31:06 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>That and the censorship in their subreddit. And also the way it was revealed how they&#x27;re AI over security. The CEO called taking extra time for pen testing BS and &quot;looser thinking&quot;</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+
+
+    <div id="19sg1h49zqqsj" class="comment" data-comment-id="19sg1h49zqqsj">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/CokeAndChill">u/CokeAndChill</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sg1h49zqqsj/?context=3#19sg1h49zqqsj" class="created" title="Nov 10 2026, 22:11:56 UTC">3d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Isn’t AI killing it at security? The Linux kernel is a punching bag for every other cybersecurity model…</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19sg2ehmch0kg" class="comment" data-comment-id="19sg2ehmch0kg">
+        <div class="comment_left">
+            <p class="comment_score" title="4">
+                
+                    4
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/mikkel1156">u/mikkel1156</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sg2ehmch0kg/?context=3#19sg2ehmch0kg" class="created" title="Nov 10 2026, 22:32:43 UTC">3d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Just didn&#x27;t sound like AI is being used in a more practical manner, but more CEO saying &quot;pump out new features fast, speed is what matters&quot;. So to me it is just kinda the signal it sends.</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19sm8pe240jz8" class="comment" data-comment-id="19sm8pe240jz8">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/tplusx">u/tplusx</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sm8pe240jz8/?context=3#19sm8pe240jz8" class="created" title="Nov 14 2026, 09:36:47 UTC">10h ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>How many features could they possibly pump out before running out of ideas? Is it forever? What happens when they reach the end of their roadmap?</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sehxzyo5mhv" class="comment" data-comment-id="19sehxzyo5mhv">
+        <div class="comment_left">
+            <p class="comment_score" title="3">
+                
+                    3
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/winner_68">u/winner_68</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sehxzyo5mhv/?context=3#19sehxzyo5mhv" class="created" title="Nov 10 2026, 01:26:55 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>I went through a similar move last year and the thing I wish I had done first was sort out backups before adding anything new. I kept email where it was and focused on the stuff that actually hurt to lose. For photos I ended up on Immich in Docker, it handles the phone backup part really well and the face search is good enough that I stopped missing Google Photos. For files I use Syncthing between my laptop and the server rather than a full Nextcloud install, mostly because on a small box Nextcloud felt heavy for what I needed and Syncthing just quietly keeps folders in sync. I run both behind WireGuard like you already do, so nothing is exposed directly. The one habit that saved me was setting up a simple restic backup to an external drive before I migrated anything, then testing a restore of a few photos. It is boring work but migrating twice because something went wrong is worse.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19seieuopjg2o" class="comment" data-comment-id="19seieuopjg2o">
+        <div class="comment_left">
+            <p class="comment_score" title="3">
+                
+                    3
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/brock0124">u/brock0124</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19seieuopjg2o/?context=3#19seieuopjg2o" class="created" title="Nov 10 2026, 01:37:25 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Checkout Bulwark for your mail client. It’s basically a sister app for Stalwart and leverages all the benefits of JMAP. They’ve got a slick webmail and mobile/desktop apps in beta. Not sure if it allows adding external IMAP accounts tho.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sef4uskte76" class="comment" data-comment-id="19sef4uskte76">
+        <div class="comment_left">
+            <p class="comment_score" title="2">
+                
+                    2
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Wally-Gator-1">u/Wally-Gator-1</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sef4uskte76/?context=3#19sef4uskte76" class="created" title="Nov 10 2026, 00:23:56 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>A password manager (Vaultwarden) is a must have.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19segdw10u3he" class="comment" data-comment-id="19segdw10u3he">
+        <div class="comment_left">
+            <p class="comment_score" title="2">
+                
+                    2
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Fair-Soil-6267">u/Fair-Soil-6267</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19segdw10u3he/?context=3#19segdw10u3he" class="created" title="Nov 10 2026, 00:51:59 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>I have mailcow on a vm in my house that points to a VPs with postfix. I have it able tk get through Google and working on Microsoft.</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19sejrpdmnnkw" class="comment" data-comment-id="19sejrpdmnnkw">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <span class="comment_author ">u/[deleted]</span>
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sejrpdmnnkw/?context=3#19sejrpdmnnkw" class="created" title="Nov 10 2026, 02:07:50 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>[removed] — <a href="https://undelete.pullpush.io/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sejrpdmnnkw">view removed comment</a></p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19sfgumrjebky" class="comment" data-comment-id="19sfgumrjebky">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Wynnbuck1">u/Wynnbuck1</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sfgumrjebky/?context=3#19sfgumrjebky" class="created" title="Nov 10 2026, 14:29:32 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Can you guys elaborate on this? I get mail cow but for the postfix do you need to open ports with postfix or can I use like my nord vpn? Is that what you mean by VPs? Because postfix is open source self hosted. Thanks!</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19shdrcqr5vdx" class="comment" data-comment-id="19shdrcqr5vdx">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Fair-Soil-6267">u/Fair-Soil-6267</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19shdrcqr5vdx/?context=3#19shdrcqr5vdx" class="created" title="Nov 11 2026, 16:14:29 UTC">3d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>So I have my mailcow vm on proxmox I tie into my vps running postfix via Tailscale and I have postfix be the front end for receiving and sending mail and I had to add forwarder records on mailcow to know where to look</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19seuv9izg3l0" class="comment" data-comment-id="19seuv9izg3l0">
+        <div class="comment_left">
+            <p class="comment_score" title="2">
+                
+                    2
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/HeftyCrab">u/HeftyCrab</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19seuv9izg3l0/?context=3#19seuv9izg3l0" class="created" title="Nov 10 2026, 06:16:41 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>One of the best things Ive self hosted is Syncthing. You set it up once then it just runs for years without an issue.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sf4otekqmn8" class="comment" data-comment-id="19sf4otekqmn8">
+        <div class="comment_left">
+            <p class="comment_score" title="2">
+                
+                    2
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/btc_maxi100">u/btc_maxi100</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sf4otekqmn8/?context=3#19sf4otekqmn8" class="created" title="Nov 10 2026, 09:56:52 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Stalwart</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sefu8agrvol" class="comment" data-comment-id="19sefu8agrvol">
+        <div class="comment_left">
+            <p class="comment_score" title="2">
+                
+                    2
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/ouoxbykwm">u/ouoxbykwm</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sefu8agrvol/?context=3#19sefu8agrvol" class="created" title="Nov 10 2026, 00:39:44 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Given you&#x27;ve already got email, calendar and a private drive running, my next project would be backups rather than another app: Restic or Borg to a local USB disk plus an encrypted off-site copy, then do a test restore. With the Wi-Fi interruptions you mentioned, configure retries and make sure a failed run is visible, since a green dashboard isn&#x27;t a substitute for checking the data. That gives you a safer base for experimenting with another service later.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19seg6c8q28f4" class="comment" data-comment-id="19seg6c8q28f4">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Only-Stable3973">u/Only-Stable3973</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19seg6c8q28f4/?context=3#19seg6c8q28f4" class="created" title="Nov 10 2026, 00:47:16 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>For me I am running things that I use, when I first started it was fun to run everything under the sun but mainly at the moment I run Traefik and Socket-Proxy, Jellyfin I use Filebrowser-Quantum all the time and Picoshare because it&#x27;s so simple and just works, and of course Wireguard. The rest is my *R-Stack that I do use. There are other thinks like HomePage and Notediscover great tools.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sfjqee29fkz" class="comment" data-comment-id="19sfjqee29fkz">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/supersr71">u/supersr71</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sfjqee29fkz/?context=3#19sfjqee29fkz" class="created" title="Nov 10 2026, 15:34:09 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><figure><a href="/img/kuuyvwne0t0i1.png"><img src="/img/kuuyvwne0t0i1.png" loading="lazy"></a></figure><p>Nextcloud would be a good choice.</p><p>I set up my private cloud and you could have a trial with the temporary user:</p><p>test01/Cfguser001</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sfnnsf8v5et" class="comment" data-comment-id="19sfnnsf8v5et">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Dhanni-Asmus">u/Dhanni-Asmus</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sfnnsf8v5et/?context=3#19sfnnsf8v5et" class="created" title="Nov 10 2026, 17:02:13 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>if youre already running email and calendar, contacts via CardDAV and a notes server are the obvious missing pieces from that ecosystem. Just make sure whatever client apps you pick have solid offline caching since your home connection drops occasionally</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sfvywcu1rts" class="comment" data-comment-id="19sfvywcu1rts">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/InternetTheGreat">u/InternetTheGreat</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sfvywcu1rts/?context=3#19sfvywcu1rts" class="created" title="Nov 10 2026, 20:08:29 UTC">3d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Ich Miete ein vps bei netcup. Darauf läuft mein mailcow und ein paar weitere Dienste und Seiten. Habe ebenfalls von Proton gewechselt. Einfach, weil vps günstiger ist, als die subscription. Und ich diese eigentlich nur wegen meiner Arbeit bei Bund hauptsächlich damals benutzt habe. Nun habe ich über 7 Domains, die auch einen Mailpostfach benötigen, die ich nicht so einfach und günstig bei Proton anbinden konnte. Deshalb bin ich auf mailcow umgestiegen. Ein paar skripte und rsync mit heim nas machen mein Backup aus.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sg0sdck0c2s" class="comment" data-comment-id="19sg0sdck0c2s">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/CitronSpirited9681">u/CitronSpirited9681</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sg0sdck0c2s/?context=3#19sg0sdck0c2s" class="created" title="Nov 10 2026, 21:56:31 UTC">3d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>since you&#x27;re already running mail through a vps, i&#x27;d put anything new behind wireguard instead of opening more ports, and get a backup of the mail and the drive going that you&#x27;ve actually tested restoring. not the fun answer but it&#x27;s the stuff that hurts when it goes wrong.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sgc8nihar6t" class="comment" data-comment-id="19sgc8nihar6t">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Street_Love8169">u/Street_Love8169</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sgc8nihar6t/?context=3#19sgc8nihar6t" class="created" title="Nov 11 2026, 02:13:17 UTC">3d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>I use proton, wasn&#x27;t aware of these problems. I might be looking as well.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19sh2eo66q9lt" class="comment" data-comment-id="19sh2eo66q9lt">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/alexwbaule">u/alexwbaule</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19sh2eo66q9lt/?context=3#19sh2eo66q9lt" class="created" title="Nov 11 2026, 11:59:58 UTC">3d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Since you already have WireGuard, most of this can stay private and only reachable through the tunnel. For the Android side, Syncthing (the Syncthing-Fork build) is great for file sync with your server and doesn&#x27;t need a web UI. Immich covers photo backup with a decent Android app, and Vaultwarden works with the normal Bitwarden clients if you haven&#x27;t moved passwords yet. For your Stalwart calendar and contacts, DAVx5 handles CalDAV/CardDAV on Android. If you want to browse the drive, Material Files can open SFTP and WebDAV shares directly.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19skb908f3iu9" class="comment" data-comment-id="19skb908f3iu9">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Comfortable-Duty7143">u/Comfortable-Duty7143</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19skb908f3iu9/?context=3#19skb908f3iu9" class="created" title="Nov 13 2026, 07:39:35 UTC">1d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>what are people using to keep self hosted services from getting hammered by scanners and bots when they’re exposed for remote access? my home setup is pretty basic and I’d rather not deal with constant connections attempts</p></div></div>
+            
+            <blockquote class="replies">
+
+
+    <div id="19smh6d1tl8v7" class="comment" data-comment-id="19smh6d1tl8v7">
+        <div class="comment_left">
+            <p class="comment_score" title="1">
+                
+                    1
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/Fearless-Camera-8975">u/Fearless-Camera-8975</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19smh6d1tl8v7/?context=3#19smh6d1tl8v7" class="created" title="Nov 14 2026, 12:46:43 UTC">6h ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Tailscale keeps everything off the public internet entirely,but if you need to expose stuff,putting it behind zenshield or a reverse proxy with fail2ban cuts on the noise.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+            </blockquote>
+        </details>
+    </div>
+
+                </div><div class="thread">
+                    
+
+                    
+
+
+    <div id="19serwydui97n" class="comment" data-comment-id="19serwydui97n">
+        <div class="comment_left">
+            <p class="comment_score" title="0">
+                
+                    0
+                
+            </p>
+            <div class="line"></div>
+        </div>
+        <details class="comment_right" open>
+            <summary class="comment_data">
+                
+                    <a class="comment_author  " href="/user/caskater47">u/caskater47</a>
+                    
+                
+                
+                <a href="/r/selfhosted/comments/1xs7z7z/migrating_from_proton_google_what_should_i/19serwydui97n/?context=3#19serwydui97n" class="created" title="Nov 10 2026, 05:10:28 UTC">4d ago</a>
+                
+                
+                <div class="comment_collapse"></div>
+            </summary>
+            
+                <div class="comment_body "><div class="md"><p>Shameless plug here, but you should check out my latest open source project <a href="http://rapidmx.io">rapidmx.io</a> . It&#x27;s a full scale comms platform that offers fully secure and private email/calendar/contacts/tasks, video conferencing, and more. It supports end-to-end and zero-access encryption just like Proton Mail but you have full control and host it yourself. It&#x27;s super easy to setup and the web client is fairly robust and stable already. I&#x27;m working on a native app with support all major OS.</p></div></div>
+            
+            <blockquote class="replies">
+            </blockquote>
+        </details>
+    </div>
+
+                </div>
+        </div>
+
+    </div>
+
+            </main>
+        
+
+		<!-- FOOTER -->
+        
+            <footer>
+                <div class="footer-buttons">
+                    <p><a id="source" href="https://github.com/Nachtalb/redlib" title="View source code"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>60c8fcd</a>&emsp;<a href="/info" title="View instance information">ⓘ View instance info</a></p>
+                </div>
+            </footer>
+        
+    </body>
+</html>

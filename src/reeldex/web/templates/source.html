@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, ext_link, minimap, entry_row, status_text, copy_button, ai_link_button %}
+{% set ct = src | source_title %}
+{% block title %}{{ ct.text }} - reeldex{% endblock %}
+{% block view %}detail{% endblock %}
+{% block head %}{% if places %}<link rel="stylesheet" href="{{ static_url('vendor/maplibre-gl.css') }}">{% endif %}{% endblock %}
+{% block list %}{% include "_list_sources.html" %}{% endblock %}
+{% block reading %}
+<a class="back" href="{{ qurl('/', platform=platform, status=status, sort=sort) }}">{{ icon('back') }}{{ _("Sources") }}</a>
+<article class="detail text-detail" data-platform="{{ src.platform }}" data-status="{{ src.status }}">
+  <p class="type-line">{% if kind != 'video' and src.platform == 'web' %}{{ KIND_LABEL[kind] }}{% else %}{{ src.platform | platform_label }}{% if kind != 'video' %} &middot; {{ KIND_LABEL[kind] }}{% endif %}{% endif %}{% if src.duration_s %} &middot; {{ src.duration_s | ts }}{% endif %} &middot; {{ src.created_at | short_date }}{% if src.status != 'done' %} &middot; {{ status_text(src) }}{% endif %}</p>
+  <h1 class="title clamp">{% if ct.ad %}<span class="ad">AD</span> {% endif %}{{ ct.text }}</h1>
+  <p class="provenance">{% if src.author and not ct.generic %}{{ src.author }} &middot; {% endif %}{% if ct.generic and ct.raw %}{{ ct.raw }} &middot; {% endif %}<span class="mono">{{ src.ref }}</span></p>
+  <div class="actions">
+    {% if src.ref %}{{ copy_button(claude_text([src.ref])) }}{{ ai_link_button([src.ref]) }}{% endif %}
+    {% if src.url | safe_url %}<a class="btn" href="{{ src.url | safe_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ _("Open original") }}{{ icon('external') }}</a>{% endif %}
+  </div>
+  {% if segs and transcript_copy %}
+  <div class="actions transcript-export">
+    {% if kind not in ('article', 'thread') %}<a class="btn" href="/sources/{{ src.id }}/transcript.srt" download>{{ _("Download .srt") }}</a>{% endif %}
+    <a class="btn" href="/sources/{{ src.id }}/transcript.txt" download>{{ _("Download .txt") }}</a>
+    <button type="button" class="btn" data-copy="{{ transcript_copy }}">{{ icon('copy') }}<span>{{ _("Copy text") }}</span></button>
+  </div>
+  {% endif %}
+  {% if src.error %}<p class="err-box">{{ src.error }}</p>{% endif %}
+  {% if src.summary %}<p class="summary">{{ src.summary }}</p>{% endif %}
+  {% if kind == 'bookmark' %}<p class="faint bookmark-note">{% if bookmark_reason == 'reddit_unavailable' %}{{ _("Only the link was saved. No Reddit source had this post yet; reprocess it later.") }}{% elif bookmark_reason == 'login' %}{{ _("Only the link was saved. This site asks for a login before it shows the post.") }}{% else %}{{ _("Only the link was saved. Its content could not be read.") }}{% endif %}</p>{% endif %}
+
+  {% if notes %}<h2 class="label">{{ _("My notes") }}</h2>
+  {% for n in notes %}<blockquote class="note"><p class="pre">{{ n.body }}</p><span class="faint">{{ n.created_at | dt }}</span></blockquote>{% endfor %}{% endif %}
+
+  {% set note_action = '/sources/' ~ src.id ~ '/note' %}{% set note_label = '' if notes else _("My note") %}
+  {% include "_owner_note.html" %}
+
+  {% if places %}<h2 class="label">{{ _("On the map") }}</h2>
+  <div class="src-map">{{ minimap(places, tiles_ok, TILES_ROUTE, '/map' if places | length > 1 else '/map?focus=' ~ places[0].id) }}</div>{% endif %}
+
+  {% if groups %}<h2 class="label">{{ _("Entries") }}</h2>
+  {% for t, es in groups.items() %}
+    <h3 class="group-head"><i class="dot t-{{ t }}" aria-hidden="true"></i>{{ t | type_label(true) }} &middot; {{ es | length }}</h3>
+    <div class="rows inline">{% for e in es %}{{ entry_row(e, '', '', rich=(t == 'place')) }}{% endfor %}</div>
+  {% endfor %}{% endif %}
+
+  {% if links %}<h2 class="label">{{ _("Links") }}</h2>
+  <ul class="plain">{% for l in links %}<li>{{ ext_link(l.final_url or l.url, l.title or l.final_url or l.url) }} <span class="faint">{{ l.status }}</span></li>{% endfor %}</ul>{% endif %}
+
+  {% if sponsor_segments %}<h2 class="label">{{ _("Sponsor segments") }}</h2>
+  <p class="faint">{{ _("Ignored when extracting entries.") }}</p>
+  <ul class="plain">{% for s in sponsor_segments %}{% set link = video_at(src.url, src.platform, s.start) %}
+    <li>{{ s.category }}: {% if link %}<a href="{{ link }}" target="_blank" rel="noopener noreferrer nofollow">{{ s.start | ts }}</a>{% else %}{{ s.start | ts }}{% endif %} &ndash; {{ s.end | ts }}</li>{% endfor %}</ul>{% endif %}
+
+  {% if segs and kind in ('article', 'thread') %}
+  <details class="transcript-box" open>
+    <summary class="label">{{ _("Discussion") if kind == 'thread' else _("Text") }}</summary>
+    <div class="transcript article-text">{% for s in segs %}<p>{{ s.text }}</p>{% endfor %}</div>
+  </details>
+  {% elif segs %}
+  <details class="transcript-box"{% if t is not none %} open{% endif %}>
+    <summary class="label">{{ _("Transcript") }} <span class="faint">{{ transcript.language or '' }} &middot; {{ ngettext('%(n)s segment', '%(n)s segments', segs | length) }}</span></summary>
+    <div class="transcript">
+    {% for s in segs %}{% set link = video_at(src.url, src.platform, s.start) %}
+      <div class="quote{{ ' sponsor' if s.sponsor }}{{ ' on' if s.on }}"{% if s.on %} id="seg-on"{% endif %}>
+        <span class="when">{% if link %}<a class="chip" href="{{ link }}" target="_blank" rel="noopener noreferrer nofollow">{{ s.start | ts }}</a>{% else %}<span class="chip">{{ s.start | ts }}</span>{% endif %}</span>
+        <p>{{ s.text }}</p>
+      </div>
+    {% endfor %}
+    </div>
+  </details>{% endif %}
+
+  {% if frames %}<h2 class="label">{{ _("Keyframes") if kind == 'video' else _("Images") }} <span class="faint">{{ frames | length }}</span></h2>
+  <div class="frames">
+  {% for f in frames %}
+    <figure><a data-gallery="frames" href="/media/frame/{{ f.id }}" target="_blank" rel="noopener"><img src="/media/frame/{{ f.id }}" alt="{{ f.description or _('keyframe') }}" loading="lazy"></a>
+    <figcaption>{% if f.meta.t is defined %}{{ f.meta.t | ts }}{% endif %}</figcaption></figure>
+  {% endfor %}
+  </div>{% endif %}
+
+  <h2 class="label" id="processing">{{ _("Processing") }}</h2>
+  <table class="stages">
+    <tr><th>{{ _("Stage") }}</th><th>{{ _("State") }}</th><th>{{ _("Tries") }}</th><th>{{ _("Updated") }}</th></tr>
+    {% for j in stages %}
+      <tr><td data-label="{{ _('Stage') }}"><strong>{{ j.stage }}</strong></td><td data-label="{{ _('State') }}"><span class="st{{ ' failed' if j.state == 'failed' }}">{{ STATUS_LABEL.get(j.state, _('Done')) }}</span></td><td data-label="{{ _('Tries') }}">{{ j.attempts }}</td><td data-label="{{ _('Updated') }}">{{ j.updated_at | dt }}</td></tr>
+      {% if j.last_error %}<tr><td colspan="4" class="{{ 'err' if j.state == 'failed' else 'faint' }}">{{ j.last_error }}</td></tr>{% endif %}
+    {% endfor %}
+  </table>
+</article>
+{% endblock %}
+{% block scripts %}{% if places %}
+<script src="{{ static_url('vendor/maplibre-gl-csp.js') }}"></script>
+<script src="{{ static_url('vendor/pmtiles.js') }}"></script>
+<script src="{{ static_url('vendor/basemaps.js') }}"></script>
+<script src="{{ static_url('map.js') }}"></script>
+{% endif %}{% endblock %}

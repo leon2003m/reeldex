@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="{{ lang | default('en') }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>{{ _("Offline") }} - reeldex</title>
+<link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
+<meta name="theme-color" content="#FAF9F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191816" media="(prefers-color-scheme: dark)">
+<script src="{{ static_url('theme.js') }}"></script>
+<script src="{{ static_url('boot.js') }}"></script>
+<link rel="stylesheet" href="{{ static_url('tokens.css') }}">
+<link rel="stylesheet" href="{{ static_url('app.css') }}">
+</head>
+<body class="offline-body">
+<main class="offline">
+  <p class="wordmark">reeldex</p>
+  <h1>{{ _("You're offline") }}</h1>
+  <p>{{ _("reeldex needs a connection to open your library. Nothing is lost; it will be here when you are back online.") }}</p>
+  <p><a class="btn primary" href="/">{{ _("Try again") }}</a></p>
+  {# Shown by the service worker only when this account has a saved library. #}
+  <p data-saved-link hidden><a href="/entries">{{ _("Open the saved library") }}</a></p>
+</main>
+</body>
+</html>

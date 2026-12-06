@@ -1,0 +1,63 @@
+{% from "macros.html" import voice_button, voice_msg %}{% from "_voice_msgs.html" import voice_msgs with context %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>{{ _("Save to reeldex") }} - reeldex</title>
+<link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
+<meta name="theme-color" content="#FAF9F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191816" media="(prefers-color-scheme: dark)">
+<script src="{{ static_url('theme.js') }}"></script>
+<script src="{{ static_url('boot.js') }}"></script>
+<link rel="stylesheet" href="{{ static_url('tokens.css') }}">
+<link rel="stylesheet" href="{{ static_url('app.css') }}">
+<link rel="stylesheet" href="{{ static_url('share.css') }}">
+</head>
+<body class="offline-body" data-msgs='{{ dict(voice_msgs, back_again=_("Press back again to close")) | tojson }}'>
+<main class="offline share" data-share-page data-url="{{ url or '' }}" data-state="{{ state or '' }}"
+      data-t-saving="{{ _('Saving...') }}" data-t-saved="{{ _('Saved') }}"
+      data-t-duplicate="{{ _('Already saved') }}" data-t-failed="{{ _('Could not save') }}"
+      data-t-queued="{{ _('Saved on this device') }}" data-t-nolink="{{ _('No link found') }}"
+      data-t-d-saved="{{ _('Added to your library. It will be filed shortly.') }}"
+      data-t-d-duplicate="{{ _('This link is already in your library.') }}"
+      data-t-d-failed="{{ _('This link cannot be saved.') }}"
+      data-t-d-queued="{{ _('You are offline or signed out. It will be sent when you are back.') }}"
+      data-t-note-saved="{{ _('Note saved') }}" data-t-note-queued="{{ _('Note saved on this device') }}"
+      data-t-note-failed="{{ _('Could not save the note') }}"
+      data-t-d-nolink="{{ _('What you shared did not contain a web link.') }}">
+  <p class="wordmark">reeldex</p>
+  {% if state == 'saved' %}<h1 data-share-h>{{ _("Saved") }}</h1><p data-share-d>{{ _("Added to your library. It will be filed shortly.") }}</p>
+  {% elif state == 'duplicate' %}<h1 data-share-h>{{ _("Already saved") }}</h1><p data-share-d>{{ _("This link is already in your library.") }}</p>
+  {% elif state == 'failed' %}<h1 data-share-h>{{ _("Could not save") }}</h1><p data-share-d>{{ _("This link cannot be saved.") }}</p>
+  {% elif url %}<h1 data-share-h>{{ _("Save to reeldex") }}</h1><p data-share-d></p>
+  {% else %}<h1 data-share-h>{{ _("No link found") }}</h1><p data-share-d>{{ _("What you shared did not contain a web link.") }}</p>
+  {% endif %}
+  <p class="share-url" data-share-url{% if not url %} hidden{% endif %}>{{ url or '' }}</p>
+  {% if url and not state %}
+  <form method="post" action="/share/capture" data-share-form>
+    <input type="hidden" name="url" value="{{ url }}">
+    <textarea name="note" aria-label="{{ _('Your note') }}" placeholder="{{ _('Add a note') }}" rows="3" maxlength="{{ note_max }}"></textarea>
+    <button class="btn primary" type="submit">{{ _("Save") }}</button>
+  </form>
+  {% endif %}
+  {% if note_saved %}<p class="share-note-status" data-share-note-status>{{ _("Note saved") }}</p>{% endif %}
+  {% if url and (not state or (state in ('saved', 'duplicate') and not note_saved)) %}
+  {# After the link is saved: a note for it. Only text typed here becomes a note. Posts the link
+     again (a no-op: same source), now with the note. share.js takes over when it runs. #}
+  <form method="post" action="/share/capture" class="note-form share-note" data-share-note{% if not state %} hidden{% endif %}>
+    <input type="hidden" name="url" value="{{ url }}">
+    <textarea name="note" aria-label="{{ _('Your note') }}" placeholder="{{ _('Add a note') }}" rows="4" maxlength="{{ note_max }}" id="share-note-text" data-share-note-text></textarea>
+    <div class="note-actions"><button class="btn primary" type="submit">{{ _("Save note") }}</button>{{ voice_button('share-note-text') }}</div>
+    {{ voice_msg('share-note-text') }}
+    <p class="share-note-status" data-share-note-status role="status"></p>
+  </form>
+  {% endif %}
+  <p class="share-links"><a class="btn" href="/">{{ _("Back to reeldex") }}</a>
+    <a class="btn" data-share-open href="{{ source_path or '' }}"{% if not source_path %} hidden{% endif %}>{{ _("Open the saved post") }}</a></p>
+</main>
+<script src="{{ static_url('back.js') }}" defer></script>
+<script src="{{ static_url('voice.js') }}" defer></script>
+<script src="{{ static_url('share.js') }}" defer></script>
+</body>
+</html>

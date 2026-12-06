@@ -1,0 +1,48 @@
+{# One assistant answer. `v` = ask.resolve_answer(...). Everything is autoescaped; the model's text
+   is only ever drawn as text (bold segments become <strong> here, never from model HTML). #}
+{% from "macros.html" import icon, lead %}
+{% macro rich(text) %}{% for seg, bold in text | bold %}{% if bold %}<strong>{{ seg }}</strong>{% else %}{{ seg }}{% endif %}{% endfor %}{% endmacro %}
+<article class="ask-msg bot">
+{% for p in v.parts %}
+  {% if p.kind == 'general' %}
+  <div class="ask-general"><p class="ask-general-label">{{ _("Not from your library") }}</p><p class="ask-general-text">{{ rich(p.text) }}</p></div>
+  {% else %}
+  {% if p.text %}<p class="ask-text">{{ rich(p.text) }}</p>{% endif %}
+  {% if p.entries | length == 1 %}
+    {% set e = p.entries[0].row %}{% set title = e | entry_title %}
+    <a class="ask-card" href="/entries/{{ e.id }}">{{ lead(e.payload | photo_url, title, e.type) }}<span class="txt"><span class="name">{{ title }}</span>{% set meta = e | entry_meta %}{% if meta %}<span class="meta">{{ meta }}</span>{% endif %}</span>{{ icon('chevron') }}</a>
+  {% elif p.entries %}
+  <ol class="ask-list">
+    {% for it in p.entries %}{% set e = it.row %}{% set title = e | entry_title %}{% set pl = e.payload or {} %}{% set where = pl.address or pl.city or '' %}{% set one = (pl.summary or '') | first_sentence %}
+    <li class="ask-li"><span class="ask-num mono" aria-hidden="true">{{ it.n }}</span><span class="ask-li-body"><a href="/entries/{{ e.id }}"><strong>{{ title }}</strong></a>{% if where %}<span class="faint"> &middot; {{ where }}</span>{% endif %}{% if one %}<br><span class="ask-li-sum">{{ one }}</span>{% endif %}</span></li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  {% if p.sources %}
+  <div class="ask-srcs">{% for s in p.sources %}<a class="ask-src" href="/sources/{{ s.src.id }}{% if s.t is not none %}?t={{ s.t }}#seg-on{% endif %}">{{ icon('sources') }}<span>{{ s.title }}{% if s.t is not none %} &middot; {{ s.t | ts }}{% endif %}</span></a>{% endfor %}</div>
+  {% endif %}
+  {% endif %}
+{% endfor %}
+{% if v.more %}
+  <details class="ask-more"><summary>{{ _("Show %(n)s more", n=v.more | length) }}</summary>
+  <ul class="ask-more-list">
+    {% for e in v.more %}{% set title = e | entry_title %}{% set pl = e.payload or {} %}{% set where = pl.address or pl.city or '' %}
+    <li><a href="/entries/{{ e.id }}"><strong>{{ title }}</strong></a>{% if where %}<span class="faint"> &middot; {{ where }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul></details>
+{% endif %}
+{% if v.points %}<div class="map ask-inline-map" data-map="ask" data-points='{{ v.points | tojson }}' data-tiles="{{ 1 if tiles_ok else 0 }}" data-tiles-url="{{ TILES_ROUTE }}"></div>{% endif %}
+{% if v.grounded and v.checked %}
+  <p class="ask-note">{{ _("Checked %(entries)s entries and %(transcripts)s transcripts") | format(entries=v.checked.get('entries', 0), transcripts=v.checked.get('transcripts', 0)) }}</p>
+{% endif %}
+{% if follow and v.followups %}
+  <div class="ask-follow">{% for f in v.followups %}<button type="button" class="ask-chip" data-ask-q="{{ f }}">{{ f }}</button>{% endfor %}</div>
+{% endif %}
+{% if v.mid and chat and (v.parts or v.more) %}{% set exp = ask_export(v) %}
+<div class="ask-export">
+  <button type="button" class="ask-btn ask-btn-quiet" data-copy="{{ exp.md }}">{{ icon('copy') }}<span>{{ _("Copy as Markdown") }}</span></button>
+  <button type="button" class="ask-btn ask-btn-quiet" data-copy="{{ exp.wa }}">{{ icon('copy') }}<span>{{ _("Copy as text") }}</span></button>
+  <a class="ask-btn ask-btn-quiet" href="/ask/{{ chat.id }}/answers/{{ v.mid }}/answer.md" download>{{ _("Download .md") }}</a>
+</div>
+{% endif %}
+</article>

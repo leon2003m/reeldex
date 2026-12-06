@@ -1,0 +1,124 @@
+name: CI
+
+# Forgejo CI on the maintainer's runner: lint and tests (ruff, pytest) against
+# a throwaway Postgres+pgvector server inside the job container. No Node.js, no third-party actions,
+# plain shell (busybox sh) on Docker Hub images through the registry proxy.
+# Updatecli keeps the image pins below current (updatecli.d/docker-images.yaml).
+
+on:
+  push:
+    # ui/split-view is the trunk; feature and fix branches get a run on each push too.
+    branches: [main, ui/split-view, 'feat/**', 'fix/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forgejo-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# The registry host comes from the repository variable REGISTRY, so no real
+# hostname is committed.
+env:
+  # Clone depth for the checkout step: 0 = full history, N = shallow. The
+  # lint and test steps need no history, so a shallow clone is enough here.
+  CLONE_DEPTH: "1"
+
+jobs:
+  test:
+    runs-on: docker
+    container:
+      # Plain Alpine, same image and digest as the app images (deploy/worker/Dockerfile).
+      # The python:* images are not used: their Debian base carries HIGH findings that
+      # block the registry gate. Python comes from Alpine's own package.
+      image: ${{ vars.REGISTRY }}/dockerhub/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    timeout-minutes: 30
+    env:
+      # tests/conftest.py creates and drops its own throwaway database on this
+      # server (needs CREATEDB and the vector extension: reeldex is superuser).
+      # Postgres runs inside the job container (step "Start Postgres"), not as a service.
+      REELDEX_DATABASE_URL: postgresql://reeldex@127.0.0.1:5432/reeldex
+      PIP_NO_CACHE_DIR: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Install base tools
+        env:
+          # Optional PEM of the internal root CA (a public certificate), kept
+          # in the repository variable INTERNAL_CA when Forgejo uses it.
+          INTERNAL_CA: ${{ vars.INTERNAL_CA }}
+        run: |
+          set -eu
+          # git: checkout. ffmpeg: tests/conftest.py builds a test video with it
+          # (ffprobe, which ships with it, is used by the media code). The py3-*
+          # packages are the ones without musl wheels (see the Install step).
+          apk add --no-cache --upgrade ca-certificates git ffmpeg python3 py3-pip \
+            py3-onnxruntime py3-opencv py3-numpy py3-pyclipper >/dev/null
+          if [ -n "$INTERNAL_CA" ]; then
+            printf '%s\n' "$INTERNAL_CA" > /usr/local/share/ca-certificates/internal-ca.crt
+            update-ca-certificates >/dev/null
+          fi
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          depth=""
+          if [ "$CLONE_DEPTH" != "0" ]; then depth="--depth=$CLONE_DEPTH"; fi
+          git config --global --add safe.directory "$PWD"
+          git init -q .
+          # shellcheck disable=SC2086  # $depth is empty or one flag
+          git -c http.extraHeader="Authorization: token $TOKEN" \
+            fetch -q $depth "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Install
+        run: |
+          set -eu
+          # Same approach as deploy/worker/Dockerfile: onnxruntime, opencv, numpy and
+          # pyclipper come from Alpine (no musl wheels). The venv sees them
+          # (--system-site-packages), the onnxruntime pin is dropped and rapidocr is
+          # installed with --no-deps plus a hand list of its dependencies.
+          python3 -m venv --without-pip --system-site-packages /opt/venv
+          python3 - <<'PY'
+          import tomllib
+          project = tomllib.load(open("pyproject.toml", "rb"))["project"]
+          deps = project["dependencies"]
+          dev = project["optional-dependencies"]["dev"]
+          skip = ("onnxruntime", "rapidocr")
+          open("/tmp/deps.txt", "w").write("\n".join([d for d in deps if not d.startswith(skip)] + dev))
+          open("/tmp/rapidocr.txt", "w").write("\n".join(d for d in deps if d.startswith("rapidocr")))
+          PY
+          pip --python /opt/venv/bin/python install -q -r /tmp/deps.txt \
+            six Shapely PyYAML Pillow tqdm omegaconf requests colorlog
+          pip --python /opt/venv/bin/python install -q --no-deps -r /tmp/rapidocr.txt
+          pip --python /opt/venv/bin/python install -q --no-deps -e .
+          # Later steps find ruff, pytest and reeldex on PATH.
+          echo /opt/venv/bin >> "$GITHUB_PATH"
+      - name: ruff
+        run: ruff check src tests
+      - name: Start Postgres
+        # Same recipe as deploy/postgres/Dockerfile (Alpine PostgreSQL 17, pgvector built from
+        # the sha256-pinned tarball; version and hash are read from that file). No service
+        # image: the upstream pgvector/pgvector images are blocked by the registry gate.
+        # Loopback only, trust auth: a throwaway server for this job.
+        run: |
+          set -eu
+          apk add --no-cache --upgrade build-base curl postgresql17 postgresql17-dev >/dev/null
+          v=$(sed -n 's/^ARG PGVECTOR_VERSION=//p' deploy/postgres/Dockerfile)
+          h=$(sed -n 's/^ARG PGVECTOR_SHA256=//p' deploy/postgres/Dockerfile)
+          curl -fsSL -o /tmp/pgvector.tar.gz "https://github.com/pgvector/pgvector/archive/refs/tags/v$v.tar.gz"
+          echo "$h  /tmp/pgvector.tar.gz" | sha256sum -c - >/dev/null
+          tar -xzf /tmp/pgvector.tar.gz -C /tmp
+          make -s -C "/tmp/pgvector-$v" PG_CONFIG=/usr/libexec/postgresql17/pg_config with_llvm=no OPTFLAGS="" -j"$(nproc)" install >/dev/null
+          pg=/usr/libexec/postgresql17
+          mkdir -p /tmp/pgdata /run/postgresql
+          chown postgres:postgres /tmp/pgdata /run/postgresql
+          su postgres -s /bin/sh -c "$pg/initdb -D /tmp/pgdata -U reeldex --auth=trust >/dev/null \
+            && $pg/pg_ctl -D /tmp/pgdata -l /tmp/pgdata/log -w -o '-c listen_addresses=127.0.0.1' start >/dev/null \
+            && $pg/createdb -h 127.0.0.1 -U reeldex reeldex"
+      - name: pytest
+        # python -m: puts the repository root on sys.path (tests import each other).
+        run: python -m pytest -q

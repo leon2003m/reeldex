@@ -1,0 +1,15 @@
+{# Strings voice.js shows; every page with a dictation button puts them in data-msgs on <body>. #}
+{% set voice_msgs = {
+  'v_start': _('Dictate'),
+  'v_stop': _('Stop and insert the text'),
+  'v_cancel': _('Cancel the recording'),
+  'v_wait': _('Transcribing…'),
+  'v_offline': _('Dictation needs a connection.'),
+  'v_denied': _('The microphone is blocked. Allow it for this site in the browser settings.'),
+  'v_nomic': _('No microphone was found.'),
+  'v_empty': _('No speech was recognised.'),
+  'v_failed': _('Could not reach the server. Your text is unchanged.'),
+  'v_recfail': _('The recording failed. Please try again.'),
+  'v_full': _('The field is full. The end of the dictated text was left out.'),
+  'v_limit': _('The recording was stopped at the time limit.')
+} %}

@@ -1,0 +1,132 @@
+name: Image
+
+# Builds the four reeldex images (web, worker, radicale, postgres) and stores them in Forgejo's container
+# registry, organisation "apps". The Harbor project "forgejo" is a proxy cache on that registry, so
+# production pulls ${REGISTRY}/forgejo/apps/reeldex-<name>@sha256:<digest> (digests are printed in
+# the job log and the job summary; deploys pin by digest).
+# House rules: no Node.js, no third-party actions, plain shell on plain Alpine 3.24 through the
+# registry proxy (Harbor blocks debian:trixie-slim: unfixed HIGH findings). Same approach as the patchwarden image workflow.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, ui/split-view]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forgejo-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: docker
+    container:
+      # The registry host comes from the repository variable REGISTRY (no real hostname committed).
+      # Same image and digest as the app images (ALPINE_PYTHON_IMAGE below).
+      image: ${{ vars.REGISTRY }}/dockerhub/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    timeout-minutes: 60
+    env:
+      BUILDAH_ISOLATION: chroot
+      # Base image of the web, radicale and worker Dockerfiles (build arg ALPINE_PYTHON_IMAGE): plain Alpine 3.24
+      # with Alpine's own Python, through the registry proxy. Same digest as the default in the Dockerfiles.
+      ALPINE_PYTHON_IMAGE: ${{ vars.REGISTRY }}/dockerhub/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+      TRIVY_VERSION: "0.76.2"
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+      # Base image of the postgres (pgvector) image (build arg ALPINE_IMAGE), through the registry proxy. Same
+      # digest as the default in deploy/postgres/Dockerfile.
+      ALPINE_IMAGE: ${{ vars.REGISTRY }}/dockerhub/library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+    steps:
+      - name: Install tools
+        env:
+          # Public PEM of the internal root CA, kept in the repository variable INTERNAL_CA.
+          INTERNAL_CA: ${{ vars.INTERNAL_CA }}
+        run: |
+          set -eu
+          apk add --no-cache --upgrade ca-certificates curl git buildah netavark >/dev/null
+          # buildah mounts an overlay over the build context; its upper dir cannot sit on the container's
+          # overlay root (/var/tmp), so temporary files go to the workspace.
+          mkdir -p "$PWD/.buildah-tmp"
+          echo "TMPDIR=$PWD/.buildah-tmp" >> "$GITHUB_ENV"
+          # Native overlay storage instead of vfs (vfs copies every layer and stalls the runner on its
+          # I/O cap). Same reason as TMPDIR: the storage must not sit on the container's overlay root.
+          mkdir -p /etc/containers "$PWD/.buildah-storage" "$PWD/.buildah-run"
+          printf '[storage]\ndriver = "overlay"\ngraphroot = "%s"\nrunroot = "%s"\n' \
+            "$PWD/.buildah-storage" "$PWD/.buildah-run" > /etc/containers/storage.conf
+          if [ -n "$INTERNAL_CA" ]; then
+            printf '%s\n' "$INTERNAL_CA" > /usr/local/share/ca-certificates/internal-ca.crt
+            update-ca-certificates >/dev/null
+          fi
+
+      - name: Install Trivy
+        run: |
+          set -eu
+          f="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL -o "/tmp/$f" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$f"
+          echo "$TRIVY_SHA256  /tmp/$f" | sha256sum -c -
+          tar -xzf "/tmp/$f" -C /usr/local/bin trivy
+          rm "/tmp/$f"
+
+      - name: Clone
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git config --global --add safe.directory "$PWD/src"
+          git -c http.extraHeader="Authorization: token $TOKEN" \
+            clone --quiet --depth=1 --no-checkout "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" src
+          git -C src -c http.extraHeader="Authorization: token $TOKEN" fetch --quiet --depth=1 origin "$GITHUB_SHA"
+          git -C src checkout --quiet "$GITHUB_SHA"
+
+      - name: Build
+        run: |
+          set -eu
+          for name in web radicale; do
+            buildah build --platform linux/amd64 --format docker --layers=false \
+              --build-arg "ALPINE_PYTHON_IMAGE=$ALPINE_PYTHON_IMAGE" \
+              -f "src/deploy/$name/Dockerfile" -t "local/reeldex-$name:$GITHUB_SHA" src
+          done
+          # PostgreSQL 17 + pgvector on plain Alpine (the official postgres image and the upstream pgvector images fail the gate).
+          buildah build --platform linux/amd64 --format docker --layers=false \
+            --build-arg "ALPINE_IMAGE=$ALPINE_IMAGE" \
+            -f src/deploy/postgres/Dockerfile -t "local/reeldex-postgres:$GITHUB_SHA" src/deploy/postgres
+          # web, radicale and the worker share the Alpine 3.24 base (Alpine's own Python, onnxruntime and opencv packages).
+          buildah build --platform linux/amd64 --format docker --layers=false \
+            --build-arg "ALPINE_PYTHON_IMAGE=$ALPINE_PYTHON_IMAGE" \
+            -f src/deploy/worker/Dockerfile -t "local/reeldex-worker:$GITHUB_SHA" src
+
+      # Per image: Trivy gate, then push. Any HIGH or CRITICAL finding fails the job and the image is
+      # not pushed (Harbor blocks such images too). No --ignore-unfixed, no ignore file, no allowlist:
+      # fix the image instead. Order: images that pass are pushed before a failing one stops the job.
+      - name: Scan and push to the Forgejo registry
+        env:
+          # The automatic job token is not accepted by the registry. Push token of service user
+          # ci-images, org "apps".
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          # Optional mirror of the Trivy vulnerability DB (OCI repository), if ghcr.io is not reachable.
+          TRIVY_DB_REPOSITORY: ${{ vars.TRIVY_DB_REPOSITORY }}
+        run: |
+          set -eu
+          if [ -z "$TRIVY_DB_REPOSITORY" ]; then unset TRIVY_DB_REPOSITORY; fi
+          registry="${GITHUB_SERVER_URL#https://}"
+          short="$(git -C src rev-parse --short=7 HEAD)"
+          printf '%s' "$REGISTRY_TOKEN" | buildah login --username ci-images --password-stdin "$registry"
+          printf '### Pushed images\n\n' >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          for name in web radicale postgres worker; do
+            buildah push "local/reeldex-$name:$GITHUB_SHA" "docker-archive:/tmp/$name.tar:reeldex-$name:scan"
+            trivy image --input "/tmp/$name.tar" --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --no-progress
+            rm "/tmp/$name.tar"
+            image="$registry/apps/reeldex-$name"
+            buildah push --format docker --digestfile "digest-$name" \
+              "local/reeldex-$name:$GITHUB_SHA" "docker://$image:$short"
+            digest="$(cat "digest-$name")"
+            # A git tag (v*) gets the tag name as an additional tag: same image, same digest.
+            if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+              buildah push --format docker \
+                "local/reeldex-$name:$GITHUB_SHA" "docker://$image:$GITHUB_REF_NAME"
+            fi
+            echo "pushed $image:$short@$digest"
+            echo "- reeldex-$name: \`$image:$short@$digest\`" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          done

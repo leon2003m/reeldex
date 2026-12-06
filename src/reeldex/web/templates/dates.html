@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, lead, list_head, entry_select_bar with context %}
+{% block title %}{{ _("Dates") }} - reeldex{% endblock %}
+{% block view %}dates{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ static_url('vendor/fullcalendar/skeleton.css') }}">
+<link rel="stylesheet" href="{{ static_url('vendor/fullcalendar/breezy/theme.css') }}">
+<link rel="stylesheet" href="{{ static_url('dates.css') }}">
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('vendor/fullcalendar/global.js') }}" defer></script>
+<script src="{{ static_url('vendor/fullcalendar/breezy/global.js') }}" defer></script>
+<script src="{{ static_url('dates.js') }}" defer></script>
+{% endblock %}
+
+{# One row per date range: the entry's picture and name, the dates under it, a short badge. The checkbox is
+   for select mode (app.js); an entry with several ranges has several rows, all ticked by the same id. #}
+{% macro date_row(d, badge) %}
+{% set photo = d.payload | photo_url %}{% set title = d | entry_title %}
+<div class="src-item">
+<label class="pick"><input type="checkbox" data-pick="{{ d.entry_id }}" data-entry-type="{{ d.type }}" data-type-label="{{ d.type | type_label }}" aria-label="{{ _('Select: %(title)s', title=title) }}"></label>
+<a class="row date-row" href="/entries/{{ d.entry_id }}" data-type="{{ d.type }}">
+  {{ lead(photo, title, d.type) }}
+  <span class="txt"><span class="date-top"><span class="name">{{ title }}</span>{% if badge %}<span class="date-badge">{{ badge }}</span>{% endif %}</span>
+  <span class="meta"><span class="date-range">{{ d | span_text(today) }}</span>{% set tt = d | time_text %}{% if tt %} &middot; {{ tt }}{% endif %}</span>
+  {% if d.label or d.year_assumed %}<span class="meta faint">{% if d.label %}{{ d.label }}{% endif %}{% if d.label and d.year_assumed %} &middot; {% endif %}{% if d.year_assumed %}{{ _("year assumed") }}{% endif %}</span>{% endif %}</span>
+</a>
+</div>
+{% endmacro %}
+
+
+{% block list %}
+<section class="list dates-list" aria-label="{{ _('Dates') }}" data-dates
+  data-select-max="100" data-select-kind="entries" data-merge-url="/entries/merge" data-delete-url="/entries/delete" data-reindex-url="/entries/reindex" data-after-url="/dates"
+  data-today="{{ today.isoformat() }}" data-start-view="{{ start_view }}" data-mode="{{ start_view or 'list' }}" data-start-day="{{ start_day.isoformat() if start_day else '' }}"
+  data-lang="{{ lang }}"
+  data-t-today="{{ _('Today') }}" data-t-prev-month="{{ _('Previous month') }}" data-t-next-month="{{ _('Next month') }}"
+  data-t-prev-week="{{ _('Previous week') }}" data-t-next-week="{{ _('Next week') }}"
+  data-t-starting="{{ _('Starting') }}" data-t-ending="{{ _('Ending') }}" data-t-running="{{ _('Running') }}"
+  data-t-none="{{ _('Nothing on this day.') }}" data-t-assumed="{{ _('year assumed') }}"
+  data-t-all="{{ _('All') }}" data-t-other="{{ _('Other') }}"
+  data-t-web="{{ _('From the web') }}" data-t-failed="{{ _('The dates could not be loaded. Please try again in a moment.') }}">
+  {{ list_head(_('Dates'), none, select=true) }}
+  <div class="list-scroll dates-scroll" id="list-body">
+    <div class="cal-switch" role="group" aria-label="{{ _('View') }}">
+      <i class="cal-thumb" aria-hidden="true"></i>
+      <button type="button" data-set-view="list" aria-pressed="{{ 'true' if (start_view or 'list') == 'list' else 'false' }}">{{ _("List") }}</button>
+      <button type="button" data-set-view="month" aria-pressed="{{ 'true' if start_view == 'month' else 'false' }}">{{ _("Month") }}</button>
+      <button type="button" data-set-view="week" aria-pressed="{{ 'true' if start_view == 'week' else 'false' }}">{{ _("Week") }}</button>
+    </div>
+    <div class="dates-agenda" data-panel="list"{% if start_view in ('month', 'week') %} hidden{% endif %}>
+    {# always there, so deleting the last row can show it (dates.js) #}
+    <section class="empty-state"{% if ongoing or n_upcoming or past %} hidden{% endif %}>
+      <h2>{{ _("No dates yet") }}</h2>
+      <p>{{ _("When a saved video names when something is on, for example a Christmas market, it shows up here. You can also add dates to any entry yourself.") }}</p>
+    </section>
+    {% if ongoing %}
+    <h2 class="group-head">{{ _("On now") }} &middot; {{ ongoing | length }}</h2>
+    {% for d in ongoing %}
+    {% if d.ends_on == today %}{% set badge = _("Last day") %}{% else %}{% set badge = _("Until %(date)s", date=d.ends_on | day_text(today)) %}{% endif %}
+    {{ date_row(d, badge) }}
+    {% endfor %}
+    {% endif %}
+    {% if n_upcoming %}
+    {% for month, rows in upcoming_months %}
+    <h2 class="group-head">{{ month | month_text(today) }} &middot; {{ rows | length }}</h2>
+    {% for d in rows %}
+    {% set n = (d.starts_on - today).days %}
+    {% if n == 1 %}{% set badge = _("Tomorrow") %}{% elif n <= 14 %}{% set badge = ngettext('In %(n)s day', 'In %(n)s days', n) %}{% else %}{% set badge = '' %}{% endif %}
+    {{ date_row(d, badge) }}
+    {% endfor %}
+    {% endfor %}
+    {% elif ongoing or past %}
+    <h2 class="group-head">{{ _("Coming up") }}</h2>
+    <p class="list-empty">{{ _("Nothing coming up.") }}</p>
+    {% endif %}
+    {% if past %}
+    <details class="dates-past">
+      <summary class="group-head">{{ _("Past") }} &middot; {{ past | length }}</summary>
+      {% for d in past %}{{ date_row(d, '') }}{% endfor %}
+    </details>
+    {% endif %}
+    </div>
+    <div class="dates-cal" data-panel="cal"{% if start_view not in ('month', 'week') %} hidden{% endif %}>
+      <div class="cal-types" role="group" aria-label="{{ _('Event type') }}" data-types hidden></div>
+      <div class="dates-grid"><div data-ec></div></div>
+      <section class="dates-day" aria-live="polite">
+        <h2 class="dates-day-title" data-day-title></h2>
+        <div class="dates-day-list" data-day-list></div>
+      </section>
+    </div>
+  </div>
+  {{ entry_select_bar() }}
+</section>
+{% endblock %}
+{% block reading %}{% endblock %}

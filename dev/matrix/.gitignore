@@ -1,0 +1,13 @@
+data/
+secrets/
+reg_token
+*.token
+.venv/
+bot/.venv/
+bot/store/
+bot/*.json
+bot/creds*
+test/
+__pycache__/
+bot/*.log
+bot/*.pid

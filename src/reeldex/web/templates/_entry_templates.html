@@ -1,0 +1,14 @@
+{# Copyable texts the video shows (included by entry.html). Needs p. Text is escaped, never |safe. #}
+{% set tpls = p.templates if p.templates is sequence and p.templates is not string else [] %}
+{% if tpls %}
+<section class="templates" id="templates">
+  <h2 class="label">{{ _("Templates") }}</h2>
+  {% for t in tpls if t is mapping and t.text is string and t.text %}
+  <div class="tpl">
+    <div class="tpl-head"><span class="tpl-label">{{ t.label or _("Templates") }}</span>
+      <button type="button" class="btn tpl-copy" data-copy="{{ t.text }}" aria-label="{{ _('Copy') }}: {{ t.label }}">{{ icon('copy') }}<span>{{ _("Copy") }}</span></button></div>
+    <pre class="tpl-text"><code>{{ t.text }}</code></pre>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}

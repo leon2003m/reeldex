@@ -1,0 +1,40 @@
+{# The owner's own photos of an entry (included by entry.html). Needs e, images, img_error, IMAGE_MAX, IMAGE_MAX_BYTES. #}
+{% from "macros.html" import icon %}
+<section class="own-photos" id="photos" data-photos data-upload-url="/entries/{{ e.id }}/images" data-max-bytes="{{ IMAGE_MAX_BYTES }}"
+  data-t-too-large="{{ _('That photo is too large. The limit is 10 MB.') }}"
+  data-t-busy="{{ _('Uploading...') }}"
+  data-t-confirm="{{ _('Delete this photo?') }}">
+  <h2 class="label">{{ _("Your photos") }}</h2>
+  {% if img_error %}<p class="err-box" role="alert">{{ gettext(img_error) }}</p>{% endif %}
+  {% if images %}
+  <ul class="photo-grid">
+    {% for im in images %}
+    {% set is_cover = e.cover_image_id == im.id %}
+    <li class="photo{{ ' is-cover' if is_cover }}">
+      <a data-gallery="photos" href="/media/entry-image/{{ im.id }}/1600" target="_blank" rel="noopener"><img src="/media/entry-image/{{ im.id }}/400" width="{{ im.width }}" height="{{ im.height }}" loading="lazy" alt="{{ _('Your photo %(n)s', n=loop.index) }}"></a>
+      <form method="post" action="/entries/{{ e.id }}/images/{{ im.id }}/delete" data-photo-delete>
+        <button type="submit" class="photo-del" aria-label="{{ _('Delete photo') }}">{{ icon('trash') }}</button>
+      </form>
+      {% if is_cover %}<span class="photo-main">{{ icon('check') }}{{ _("Main image") }}</span>
+      {% else %}<form method="post" action="/entries/{{ e.id }}/images/{{ im.id }}/cover" class="photo-set">
+        <button type="submit" class="photo-main-btn">{{ _("Set as main image") }}</button>
+      </form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if e.cover_image_id %}
+  <form method="post" action="/entries/{{ e.id }}/cover/reset" class="photo-reset">
+    <button type="submit" class="btn">{{ _("Use the automatic image") }}</button>
+  </form>
+  {% endif %}
+  {% if images | length < IMAGE_MAX %}
+  <form method="post" action="/entries/{{ e.id }}/images" enctype="multipart/form-data" class="photo-add" data-photo-form>
+    <label class="btn" for="photo-file">{{ _("Add photo") }}</label>
+    <input id="photo-file" type="file" name="photo" accept="image/*" required>
+    <button type="submit" class="btn primary photo-go">{{ _("Upload") }}</button>
+  </form>
+  {% endif %}
+  <p class="faint photo-note">{{ _("Only you can see your photos. Location data in the file is removed.") }}</p>
+  <p class="err-box" role="alert" data-photo-msg hidden></p>
+</section>

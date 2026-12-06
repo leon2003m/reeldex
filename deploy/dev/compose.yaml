@@ -1,0 +1,63 @@
+name: reeldex-dev
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.1-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "127.0.0.1:${REELDEX_PG_PORT:-54329}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  # bge-m3 embeddings (1024d), CPU only, loopback only. Model: var/models/bge-m3-q8_0.gguf
+  # (curl -L -o var/models/bge-m3-q8_0.gguf
+  #  https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF/resolve/main/bge-m3-q8_0.gguf)
+  # Reuses the llama.cpp image already on this machine; no device is given to it.
+  embed:
+    image: ghcr.io/ggml-org/llama.cpp:server-vulkan-b11459
+    restart: unless-stopped
+    command: >
+      -m /models/bge-m3-q8_0.gguf --embeddings --pooling cls -dev none -ngl 0
+      -c 8192 -b 8192 -ub 8192 -np 1 -t 4 --alias bge-m3
+      --host 0.0.0.0 --port 8080
+    ports:
+      - "127.0.0.1:${REELDEX_EMBED_PORT:-8087}:8080"
+    volumes:
+      - ${REELDEX_MODELS_DIR:-../../var/models}:/models:ro
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  # Photon (komoot) geocoder for saved places: local only, no public geocoding API.
+  # Photon 0.7.2 (Elasticsearch build, as the 2025-07-20 dumps; jar sha256 verified by scripts/photon_country.sh) on the official
+  # Temurin JRE. Data: GraphHopper per-country dump in REELDEX_PHOTON_DIR (plain files). A dump is a complete
+  # index and cannot be merged with others: this service serves Germany; add a country with
+  # `scripts/photon_country.sh <cc> --up` (own instance) and map it via REELDEX_PHOTON_URLS.
+  photon:
+    image: eclipse-temurin:21.0.13_9-jre-noble
+    restart: unless-stopped
+    command: >
+      java -Xmx2g -jar /photon/photon.jar -data-dir /data -listen-ip 0.0.0.0 -listen-port 2322
+    ports:
+      - "127.0.0.1:${REELDEX_PHOTON_PORT:-18160}:2322"
+    volumes:
+      - ${REELDEX_PHOTON_DIR:?set REELDEX_PHOTON_DIR in .env}/photon-0.7.2.jar:/photon/photon.jar:ro
+      - ${REELDEX_PHOTON_DIR:?set REELDEX_PHOTON_DIR in .env}/de:/data
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf 'http://127.0.0.1:2322/api?q=Berlin&limit=1' >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+volumes:
+  pgdata:

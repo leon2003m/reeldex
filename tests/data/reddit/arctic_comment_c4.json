@@ -1,0 +1,17 @@
+{
+ "data": [
+  {
+   "id": "c4",
+   "author": "carol",
+   "body": "Went last month, it was fine. Get the miso ramen.",
+   "score": 12,
+   "depth": 3,
+   "stickied": false,
+   "distinguished": null,
+   "created_utc": 1731000003,
+   "parent_id": "t1_c3",
+   "link_id": "t3_abc123",
+   "name": "t1_c4"
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+# Optional override: also join the reverse-proxy network, so that a proxy (e.g. Traefik) can reach
+# the service as "reeldex-asr:9000". The service has no auth of its own: the proxy route must
+# restrict access (e.g. an IP allowlist). The loopback port of compose.yaml stays.
+#   docker compose -f services/asr/compose.yaml -f services/asr/compose.proxy.yaml -p reeldex-asr up -d --build
+# Set ASR_PROXY_NETWORK in services/asr/.env to the name of the existing proxy network.
+services:
+  asr:
+    networks:
+      default: {}
+      proxy:
+        aliases: [reeldex-asr]
+
+networks:
+  proxy:
+    external: true
+    name: ${ASR_PROXY_NETWORK:?set ASR_PROXY_NETWORK in services/asr/.env (existing reverse-proxy network)}

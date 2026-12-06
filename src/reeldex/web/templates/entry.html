@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, ext_link, minimap, frame_lead, chip, copy_button, ai_link_button %}
+{% set refs = groups | map(attribute="ref") | select | list %}
+{% set p = e.payload or {} %}
+{% set title = e | entry_title %}
+{% set heading = (type | type_label(true)) if type else _('Entries') %}
+{% block title %}{{ title }} - reeldex{% endblock %}
+{% block view %}detail{% endblock %}
+{% block head %}{% if places %}<link rel="stylesheet" href="{{ static_url('vendor/maplibre-gl.css') }}">{% endif %}{% endblock %}
+{% block list %}{% include "_list_entries.html" %}{% endblock %}
+
+{% macro evidence_items(g) %}
+  {% for it in g['items'] %}
+  {% if it.t_start is not none %}
+  <div class="quote"><span class="when">{{ chip(g.id, it.t_start) }}</span><p>{% if it.quote %}&ldquo;{{ it.quote }}&rdquo;{% else %}<span class="faint">{{ _("(no quote)") }}</span>{% endif %}</p></div>
+  {% elif it.quote %}
+  <div class="quote onscreen"><span class="when">{{ _("on screen") }}</span><p>{{ it.quote }}</p></div>
+  {% endif %}
+  {% endfor %}
+{% endmacro %}
+
+{% block reading %}
+{% set back = qurl('/entries', type=type, category=category, sort=sort) %}
+<a class="back" href="{{ back }}">{{ icon('back') }}{{ heading }}</a>
+{% set photo = p | photo_url(true) %}
+{% set hl = p.highlights | as_list | dedupe %}
+{% set srcs = groups | length %}
+{% if e.type in ('place', 'recipe') %}
+<article class="detail grid-detail" data-type="{{ e.type }}">
+  <div class="side">
+    {% if photo %}<a class="hero-link" data-gallery="hero" href="{{ photo }}" target="_blank" rel="noopener"><img class="hero" src="{{ photo }}" alt="{{ _('Photo for %(title)s', title=title) }}"></a>
+    {% else %}<div class="hero tile t-{{ e.type }}" aria-hidden="true">{{ title | initial }}</div>{% endif %}
+    {% include "_auto_credit.html" %}
+    {% if places %}{{ minimap(places, tiles_ok, TILES_ROUTE, '/map?focus=' ~ e.id) }}
+    <p class="precision">{% if e.geo_source == 'manual' %}<i class="pin-key exact" aria-hidden="true"></i>{{ _("Location set by you") }}{% elif e.geo_confidence == 'city' %}<i class="pin-key city" aria-hidden="true"></i>{{ _("City centre only") }}{% else %}<i class="pin-key exact" aria-hidden="true"></i>{{ _("Exact location") }}{% endif %}</p>{% endif %}
+  </div>
+  <div class="main">
+    <p class="type-line"><i class="dot t-{{ e.type }}" aria-hidden="true"></i>{{ e | type_line }}</p>
+    <h1 class="title clamp">{{ rv.v.title if rv and rv.translated and rv.v.title else title }}</h1>
+    {% if e.type == 'place' %}
+    {% set addr = p.address or p.city %}
+    {% if addr %}<p class="address">{{ p.address ~ (', ' ~ p.city if p.address and p.city and p.city not in p.address else '') if p.address else p.city }}</p>{% endif %}
+    {% set ml = p | maps_link %}
+    <div class="actions">
+      {% if ml %}<a class="btn primary" href="{{ ml }}" target="_blank" rel="noopener noreferrer"><span class="long">{{ _("Open in Google Maps") }}</span><span class="short">Google Maps</span>{{ icon('external') }}</a>{% endif %}
+      {% if places %}<a class="btn" href="/map?focus={{ e.id }}">{{ _("Show on map") }}</a>{% endif %}
+      {% set site_url = site.url | safe_url if site and site.url else none %}
+      {% if site_url %}<a class="btn site-pill" href="{{ site_url }}" target="_blank" rel="noopener noreferrer nofollow" aria-label="{{ _("Website") }}: {{ site.host }}"><span class="site-host">{{ site.host if site.host | length <= 20 else _("Website") }}</span>{{ icon('external') }}</a>{% endif %}
+      {# a menu that did not parse into dishes and has no PDF: only a link, no card #}
+      {% set menu_link = site.menu_url | safe_url if site and site.menu and site.menu_url and not site.dishes and not site.has_pdf else none %}
+      {% if menu_link %}<a class="btn site-pill" href="{{ menu_link }}" target="_blank" rel="noopener noreferrer nofollow" aria-label="{{ _("Menu") }}: {{ site.menu_host }}"><span class="site-host">{{ _("Menu") }}</span>{{ icon('external') }}</a>{% endif %}
+      {% if refs %}{{ copy_button(claude_text(refs)) }}{{ ai_link_button(refs) }}{% endif %}
+      <a class="btn" href="/entries/{{ e.id }}/card">{{ _("Share card") }}</a>
+    </div>
+    {% include "_entry_website.html" %}
+    {% include "_entry_location.html" %}
+    {% endif %}
+    {% if e.type == 'recipe' %}<div class="actions"><a class="btn" href="/entries/{{ e.id }}/card">{{ _("Share card") }}</a></div>{% endif %}
+    {% include "_entry_collections.html" %}
+    {% if rv %}
+    {% if rv.v.servings %}<p class="address">{# "4 Portionen" from the recipe is shown as it is, a bare number gets the label #}{{ ngettext("Serves %(n)s", "Serves %(n)s", rv.v.servings | int(0)) if (rv.v.servings | string | trim) == ((rv.v.servings | string | trim) | int(0) | string) else rv.v.servings }}</p>{% endif %}
+    {% if rv.v.summary %}<p class="summary">{{ rv.v.summary }}</p>{% endif %}
+    {% elif p.summary %}<p class="summary">{{ p.summary }}</p>{% endif %}
+    {% include "_entry_dates.html" %}
+    {% include "_entry_templates.html" %}
+    {% set note_action = '/entries/' ~ e.id ~ '/note' %}{% set note_label = _("My note") %}
+    {% include "_owner_note.html" %}
+    {% if hl %}<h2 class="label">{{ _("Highlights") }}</h2>
+    <ul class="hl-grid">{% for h in hl %}<li>{{ h }}</li>{% endfor %}</ul>{% endif %}
+    {% if rv %}
+    {% include "_recipe_tools.html" %}{# below dates and note: those are the owner's, the tools only change the view #}
+    {% if rv.v.ingredients %}<h2 class="label ing-head">{{ _("Ingredients") }}</h2>
+    <ul class="hl-grid ingredients">{% for i in rv.v.ingredients %}<li><span class="amt">{{ i.amount }}{% if i.orig %}<span class="orig">{{ _("orig. %(a)s", a=i.orig) }}</span>{% endif %}</span>{{ i.item }}</li>{% endfor %}</ul>{% endif %}
+    {% if rv.v.steps %}<h2 class="label">{{ _("Steps") }}</h2><ol class="steps">{% for s in rv.v.steps %}<li><span class="num">{{ loop.index }}</span><span>{{ s }}</span></li>{% endfor %}</ol>{% endif %}
+    {% endif %}
+    {% include "_entry_images.html" %}
+    {% if groups %}
+    <h2 class="label">{{ ngettext('From %(n)s video', 'From %(n)s videos', srcs) }}</h2>
+    {% for g in groups %}{% set ct = g | source_title %}
+    <div class="ev compact">
+      <a class="ev-top" href="/sources/{{ g.id }}">{{ frame_lead(g.frame_id, 'f54') }}
+        <span class="ev-text"><span class="ev-author">{{ g.author or ct.text }} <span class="faint">{{ g.platform | platform_label }}{% if g.duration_s %} &middot; {{ g.duration_s | ts }}{% endif %} &middot; {{ g.created_at | short_date }}</span></span>
+        <span class="ev-title">{% if ct.ad %}<span class="ad">AD</span> {% endif %}{{ ct.raw if ct.generic and ct.raw else ct.text }}</span></span></a>
+      {{ evidence_items(g) }}
+    </div>
+    {% endfor %}{% endif %}
+  </div>
+</article>
+{% else %}
+<article class="detail text-detail" data-type="{{ e.type }}">
+  <p class="type-line"><i class="dot t-{{ e.type }}" aria-hidden="true"></i>{{ e | type_line }}</p>
+  <h1 class="title clamp">{{ title }}</h1>
+  <div class="actions">{% if refs %}{{ copy_button(claude_text(refs)) }}{{ ai_link_button(refs) }}{% endif %}<a class="btn" href="/entries/{{ e.id }}/card">{{ _("Share card") }}</a></div>
+  {% include "_entry_collections.html" %}
+  {% if photo %}<a class="hero-link text-hero" data-gallery="hero" href="{{ photo }}" target="_blank" rel="noopener"><img class="hero" src="{{ photo }}" alt="{{ _('Photo for %(title)s', title=title) }}"></a>
+  {% include "_auto_credit.html" %}{% endif %}
+  {% if p.summary %}<p class="summary">{{ p.summary }}</p>{% endif %}
+  {% if p.description and p.description != p.summary %}<p class="description">{{ p.description }}</p>{% endif %}
+  {% include "_entry_dates.html" %}
+  {% include "_entry_templates.html" %}
+  {% set note_action = '/entries/' ~ e.id ~ '/note' %}{% set note_label = _("My note") %}
+  {% include "_owner_note.html" %}
+  {% if p.url | safe_url %}<p class="provenance">{{ ext_link(p.url, p.url) }}</p>{% endif %}
+  <p class="provenance">{{ ngettext('From %(n)s video', 'From %(n)s videos', srcs) }}{% if e.confidence is not none %} &middot; {{ _('%(pct)s%% confidence', pct='%.0f' | format(e.confidence * 100)) }}{% endif %}</p>
+  {% include "_entry_images.html" %}
+  <h2 class="label">{{ _("Evidence") }}</h2>
+  {% for g in groups %}{% set ct = g | source_title %}
+  <div class="ev">
+    <a class="ev-top" href="/sources/{{ g.id }}">{{ frame_lead(g.frame_id, 'f72') }}
+      <span class="ev-text"><span class="ev-author">{{ g.author or ct.text }} <span class="faint">{{ g.platform | platform_label }}{% if g.duration_s %} &middot; {{ g.duration_s | ts }}{% endif %} &middot; {{ g.created_at | short_date }}</span></span>
+      <span class="ev-title">{% if ct.ad %}<span class="ad">AD</span> {% endif %}{{ ct.raw if ct.generic and ct.raw else ct.text }}</span></span>
+      <span class="ref">{{ g.ref }}</span></a>
+    {{ evidence_items(g) }}
+  </div>
+  {% else %}<p class="faint">{{ _("No evidence recorded.") }}</p>{% endfor %}
+</article>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if places %}
+<script src="{{ static_url('vendor/maplibre-gl-csp.js') }}"></script>
+<script src="{{ static_url('vendor/pmtiles.js') }}"></script>
+<script src="{{ static_url('vendor/basemaps.js') }}"></script>
+<script src="{{ static_url('map.js') }}"></script>
+{% endif %}{% endblock %}

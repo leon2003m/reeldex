@@ -1,0 +1,17 @@
+{% from "macros.html" import list_head, entry_select_bar with context %}
+{% set heading = (type | type_label(true)) if type else _('Entries') %}
+<section class="list" aria-label="{{ heading }}" data-select-max="100" data-select-kind="entries" data-merge-url="/entries/merge" data-delete-url="/entries/delete" data-reindex-url="/entries/reindex" data-after-url="/entries">
+  {{ list_head(heading, total, qurl('/entries', type=type, category=category), sort, 'p' if selected else 'h1', select=true) }}
+  {% include "_progress.html" %}
+  {% set placeholder = _('Filter by name, kind or street') %}{% set action = '/entries' %}{% set fragment = '/entries/fragment' %}
+  {% set hidden = {'type': type, 'category': category, 'sort': sort} %}
+  {% include "_filter.html" %}
+  <nav class="tabs" aria-label="{{ _('Entry types') }}">
+    <a href="/entries"{% if not type %} aria-current="page"{% endif %}>{{ _("All") }} <span class="n">{{ shell.entries }}</span></a>
+    {% for t in TYPES %}{% set n = shell.types.get(t, 0) %}<a href="/entries?type={{ t }}"{% if type == t %} aria-current="page"{% endif %}{% if not n %} class="zero"{% endif %}>{{ t | type_label(true) }} <span class="n">{{ n }}</span></a>{% endfor %}
+  </nav>
+  <div class="list-scroll" id="list-body" data-selected="{{ selected }}">
+    {% include "_entry_list.html" %}
+  </div>
+  {{ entry_select_bar() }}
+</section>

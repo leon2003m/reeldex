@@ -1,0 +1,125 @@
+name: Updatecli
+
+# Dependency updates: Updatecli opens pull requests against scm.branch
+# (values: updatecli-values/values.yaml) on this Forgejo. Daily only yt-dlp
+# (updatecli.d/yt-dlp.yaml), on Mondays everything. See updatecli.d/README.md.
+#
+# Copied from the house template (Termiplus) without the Go install: reeldex
+# has no Go. Repository, branch and manifests live in updatecli.d/. Needs the
+# secret UPDATECLI_TOKEN and the variable REGISTRY.
+#
+# Rules this workflow follows (house rules, same as ci.yml):
+#   * no Node.js and no third-party actions; plain shell on Debian
+#   * every downloaded binary is pinned to a version and verified with
+#     sha256sum -c; updatecli.d/tools.yaml keeps the version and checksum
+#     below up to date, one PR for both
+#   * pull requests only: never pushes to the target branch, never merges
+
+on:
+  schedule:
+    # Daily 04:17 UTC. Scheduled runs use the default branch's workflow. The
+    # run decides by weekday what to do: Monday = all manifests, any other day
+    # = only yt-dlp (it breaks when sites change, so it needs frequent bumps).
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only show what would change ("true"), do not open pull requests'
+        required: false
+        default: "false"
+      scope:
+        description: 'Which manifests: "auto" (Monday all, other days yt-dlp), "all" or "yt-dlp"'
+        required: false
+        default: "auto"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: updatecli
+  cancel-in-progress: false
+
+env:
+  # Clone depth for the repository checkout: 0 = full history (default).
+  # Set to 1 for a shallow clone when no job step needs history.
+  CLONE_DEPTH: "0"
+  # Linux amd64 release tarballs. Version and checksum change together.
+  UPDATECLI_VERSION: "0.123.0"
+  UPDATECLI_SHA256: "a0cc40caee73c6efb217762a94ab90ef57617b651409d0077524f13cc07e0760"
+
+jobs:
+  updatecli:
+    runs-on: docker
+    container:
+      # Registry host from the repository variable REGISTRY (a pull-through
+      # proxy of Docker Hub), so no real hostname is committed.
+      # Same image and digest as the app images (Harbor blocks debian:trixie-slim).
+      image: ${{ vars.REGISTRY }}/dockerhub/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    timeout-minutes: 30
+    steps:
+      - name: Install base tools
+        env:
+          # Optional PEM of the internal root CA (a public certificate), kept
+          # in the repository variable INTERNAL_CA when Forgejo uses it.
+          INTERNAL_CA: ${{ vars.INTERNAL_CA }}
+        run: |
+          set -eu
+          apk add --no-cache --upgrade ca-certificates curl git >/dev/null
+          if [ -n "$INTERNAL_CA" ]; then
+            printf '%s\n' "$INTERNAL_CA" > /usr/local/share/ca-certificates/internal-ca.crt
+            update-ca-certificates >/dev/null
+          fi
+      - name: Clone
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          depth=""
+          if [ "$CLONE_DEPTH" != "0" ]; then depth="--depth=$CLONE_DEPTH"; fi
+          git config --global --add safe.directory "$PWD/src"
+          # shellcheck disable=SC2086  # $depth is empty or one flag
+          git -c http.extraHeader="Authorization: token $TOKEN" \
+            clone --quiet $depth --no-checkout \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" src
+          git -C src -c http.extraHeader="Authorization: token $TOKEN" \
+            fetch --quiet origin "$GITHUB_SHA"
+          git -C src checkout --quiet "$GITHUB_SHA"
+      - name: Install Updatecli
+        run: |
+          set -eu
+          f="updatecli_Linux_x86_64.tar.gz"
+          curl -fsSL --retry 3 -o "/tmp/$f" \
+            "https://github.com/updatecli/updatecli/releases/download/v${UPDATECLI_VERSION}/$f"
+          echo "$UPDATECLI_SHA256  /tmp/$f" | sha256sum -c - >/dev/null
+          tar -xzf "/tmp/$f" -C /usr/local/bin updatecli
+          rm "/tmp/$f"
+          updatecli version
+      - name: Updatecli
+        env:
+          # Bot token from the Forgejo secret; empty means dry run.
+          UPDATECLI_TOKEN: ${{ secrets.UPDATECLI_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          SCOPE: ${{ inputs.scope }}
+        run: |
+          set -eu
+          export FORGEJO_URL="$GITHUB_SERVER_URL"
+          cd src
+          # Scheduled runs have no inputs: pick by weekday (1 = Monday, UTC).
+          if [ "${SCOPE:-auto}" = "auto" ]; then
+            if [ "$(date -u +%u)" = "1" ]; then SCOPE=all; else SCOPE=yt-dlp; fi
+          fi
+          case "$SCOPE" in
+            all) config=updatecli.d ;;
+            yt-dlp) config=updatecli.d/yt-dlp.yaml ;;
+            *) echo "unknown scope: $SCOPE" >&2; exit 1 ;;
+          esac
+          if [ -z "$UPDATECLI_TOKEN" ] || [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run ($SCOPE): showing changes only, no pull requests."
+            unset UPDATECLI_TOKEN
+            updatecli pipeline diff --config "$config" \
+              --values updatecli-values/values.yaml \
+              --values updatecli-values/local.yaml
+          else
+            updatecli pipeline apply --config "$config" \
+              --values updatecli-values/values.yaml
+          fi

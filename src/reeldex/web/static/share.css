@@ -1,0 +1,18 @@
+/* Share target screen and the pending-send chip. Plain CSS, no inline styles (CSP). */
+.share .share-url { font-family: var(--font-mono); font-size: 13px; color: var(--faint); overflow-wrap: anywhere; word-break: break-all; margin: 0 0 20px; }
+.share form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; max-width: 520px; }
+.share textarea { width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--fill-subtle); font: inherit; font-size: 16px; line-height: 1.5; color: var(--ink); resize: vertical; }
+.share form .btn { align-self: flex-start; }
+.share .share-note-status { margin: 0; min-height: 1.4em; color: var(--muted); font-size: 14px; }
+.share .share-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.share .btn:not(.primary) { color: var(--ink); }
+.share [hidden], .sq [hidden] { display: none; }
+
+.sq { position: fixed; z-index: 45; right: 12px; bottom: 12px; max-width: min(360px, calc(100vw - 24px)); font-size: 13px; }
+.sq-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 18px; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-pop, 0 4px 14px rgba(0,0,0,.12)); color: var(--muted); font: inherit; cursor: pointer; }
+.sq-panel { margin-bottom: 8px; padding: 8px 12px; border-radius: 14px; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-pop, 0 4px 14px rgba(0,0,0,.12)); }
+.sq-item { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.sq-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.sq-item em { font-style: normal; color: var(--faint); }
+.sq-item button, .sq-retry { min-height: 44px; padding: 0 8px; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }
+@media (max-width: 767px) { .sq { bottom: calc(var(--tabbar-h, 0px) + var(--safe-b, 0px) + 12px); } }

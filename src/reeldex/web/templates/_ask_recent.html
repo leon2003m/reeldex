@@ -1,0 +1,5 @@
+{% for c in chats %}
+<a class="ctx-row ask-chat-row" href="/ask/{{ c.id }}"{% if chat and chat.id == c.id %} aria-current="page"{% endif %}><span class="lbl">{{ c.title }}</span></a>
+{% else %}
+<p class="ask-recent-empty">{{ _("No chats yet.") }}</p>
+{% endfor %}

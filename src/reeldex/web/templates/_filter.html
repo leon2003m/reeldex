@@ -1,0 +1,10 @@
+{# list filter: live-swaps `fragment` into #list-body; plain GET form without JS. #}
+<form class="filter" role="search" action="{{ action }}" method="get" data-live-list="{{ fragment }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" maxlength="200" autocomplete="off">
+  {% for k, v in hidden.items() %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+</form>
+{# phone: the same live filter in the big pill. Typing narrows the list; Enter searches everything. #}
+<form class="phone-search" role="search" action="/search" method="get" data-live-list="{{ fragment }}" data-native-submit>
+  {% from "macros.html" import icon %}{{ icon('search') }}<input type="search" name="q" value="{{ q }}" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" maxlength="200" autocomplete="off" enterkeyhint="search">
+  {% for k, v in hidden.items() %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+</form>

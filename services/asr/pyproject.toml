@@ -1,0 +1,27 @@
+[project]
+name = "reeldex-asr"
+version = "0.1.0"
+description = "Speakr-compatible ASR service: whisper.cpp (GPU) + sherpa-onnx diarization (CPU)"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.162.1",
+  "uvicorn==0.54.0",
+  "python-multipart==0.0.33",
+  "httpx==0.28.1",
+  "numpy==2.5.4",
+  "sherpa-onnx==1.13.8",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

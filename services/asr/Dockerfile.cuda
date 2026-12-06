@@ -1,0 +1,68 @@
+# syntax=docker/dockerfile:1
+# reeldex-asr, NVIDIA CUDA variant (Ubuntu-based: NVIDIA publishes no Alpine or Debian runtime images).
+#   docker build -f Dockerfile.cuda -t reeldex-asr:cuda .
+# Never built or run in CI; tag-pinned CUDA base images only. The default (AMD Vulkan) image is the
+# plain Alpine ./Dockerfile. The Python wheels (sherpa-onnx, numpy) are the glibc manylinux ones here.
+
+ARG BUILD_IMAGE=nvidia/cuda:12.9.1-devel-ubuntu24.04
+ARG RUNTIME_IMAGE=nvidia/cuda:12.9.1-runtime-ubuntu24.04
+
+# ---------------------------------------------------------------- whisper.cpp
+FROM ${BUILD_IMAGE} AS whisper-build
+ARG BUILD_PKGS=""
+ARG CMAKE_FLAGS="-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75;86;89"
+ARG WHISPER_TAG=v1.9.4
+ARG WHISPER_COMMIT=927cfce34f31707e17f2bff35c349632fb9e2c3a
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      build-essential cmake git ca-certificates ${BUILD_PKGS} \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch ${WHISPER_TAG} https://github.com/ggml-org/whisper.cpp /src \
+    && test "$(git -C /src rev-parse HEAD)" = "${WHISPER_COMMIT}"
+WORKDIR /src
+RUN cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
+      -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=ON -DWHISPER_BUILD_TESTS=OFF ${CMAKE_FLAGS} \
+    && cmake --build build -j"$(nproc)" --target whisper-server \
+    && strip build/bin/whisper-server
+
+# ---------------------------------------------------- diarization models (CPU)
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS diar-models
+RUN apk add --no-cache curl ca-certificates bzip2
+WORKDIR /m
+# pyannote segmentation 3.0 (MIT) and WeSpeaker ResNet34-LM (Apache-2.0) from k2-fsa/sherpa-onnx releases
+RUN curl -fsSL -o seg.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 \
+    && curl -fsSL -o embedding.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx \
+    && printf '%s  %s\n' \
+       24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488 seg.tar.bz2 \
+       e9848563da86f263117134dfd7ad63c92355b37de492b55e325400c9d9c39012 embedding.onnx \
+       | sha256sum -c - \
+    && tar xjf seg.tar.bz2 \
+    && mv sherpa-onnx-pyannote-segmentation-3-0/model.onnx segmentation.onnx \
+    && echo "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079  segmentation.onnx" | sha256sum -c -
+
+# ---------------------------------------------------------------- python venv
+FROM ${RUNTIME_IMAGE} AS pyvenv
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      python3 python3-venv && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt /tmp/requirements.txt
+RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+# -------------------------------------------------------------------- runtime
+FROM ${RUNTIME_IMAGE} AS runtime
+ARG RUN_PKGS=""
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      python3 ffmpeg libgomp1 ca-certificates ${RUN_PKGS} \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin asr \
+    && install -d -o asr /tmp/reeldex-asr
+COPY --from=whisper-build /src/build/bin/whisper-server /usr/local/bin/whisper-server
+COPY --from=diar-models /m/segmentation.onnx /m/embedding.onnx /opt/diarization/
+COPY --from=pyvenv /opt/venv /opt/venv
+COPY src /app/src
+ENV PATH=/opt/venv/bin:$PATH PYTHONPATH=/app/src PYTHONUNBUFFERED=1 \
+    ASR_WHISPER_MODEL=/models/ggml-large-v3-turbo-q5_0.bin \
+    ASR_VAD_MODEL=/models/ggml-silero-v5.1.2.bin
+USER asr
+EXPOSE 9000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+  CMD ["python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=4).status==200 else 1)"]
+CMD ["python3", "-m", "reeldex_asr"]

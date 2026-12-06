@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reeldex"
+version = "0.1.0"
+description = "Local video-to-knowledge pipeline"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = [
+  "httpx==0.28.1",
+  "onnxruntime==1.31.1",
+  "rapidocr==3.10.0",
+  "trafilatura==2.3.1",
+  "pypdf==6.21.4",  # menu PDFs: text layer of a restaurant menu (homepage.py)
+  "psycopg[binary]>=3.2,<4",
+  "psycopg-pool>=3.2,<4",
+  "pydantic-settings>=2.6,<3",
+  "yt-dlp==2026.10.26",
+  "matrix-nio[e2e]==0.26.0",  # E2EE via vodozemac (no libolm)
+  "fastapi==0.162.2",  # web UI
+  "uvicorn==0.54.0",
+  "jinja2==3.1.6",
+  "pillow==13.0.0",  # avatar upload: decode, centre-crop, re-encode to WebP
+  "bcrypt==5.0.0",  # hash of the calendar token; Radicale verifies it
+  "icalendar==7.3.0",  # calendar out (calfeed): the .ics files Radicale serves
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8", "respx==0.23.1"]
+
+[project.scripts]
+reeldex = "reeldex.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+reeldex = ["migrations/*.sql", "migrations_sqlite/*.sql", "web/templates/*.html", "web/static/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "portable: module/test runs on both Postgres and SQLite",
+  "pg_only: needs Postgres (skipped under REELDEX_TEST_DB=sqlite)",
+]
+
+[tool.ruff]
+src = ["src"]
+extend-exclude = ["dev", "services"]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/reeldex/web/messages_de.py" = ["E501"]  # one catalogue entry per line
+"tests/test_account.py" = ["E501"]
+"tests/test_avatar.py" = ["E501"]
+"tests/test_claude_copy.py" = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]

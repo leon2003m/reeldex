@@ -1,0 +1,177 @@
+# reeldex web UI behind oauth2-proxy (OIDC). Overlay on compose.yaml (same project/network):
+#   docker compose -f deploy/dev/compose.yaml -f deploy/dev/compose.web.yaml up -d --build web web-auth
+#
+# Trust boundary: the app trusts X-Forwarded-Email. It is therefore reachable ONLY by web-auth:
+#   ai_ai   Traefik <-> web-auth            (web-auth overwrites the identity header after login)
+#   auth    web-auth <-> web                (nothing else; web listens ONLY on its address here)
+#   default web -> postgres/embed/photon    (outgoing only: web does not listen on this network)
+# No published port. Route: Traefik dynamic file reeldex.yml.
+#
+# Secrets (mode 600, owner 1000; both containers run as 1000):
+#   secrets/web_oidc_client_secret  OIDC client `reeldex` at your OIDC provider
+#   secrets/web_oidc_cookie_secret  32 random bytes, base64url
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/web/Dockerfile
+      args:
+        REELDEX_GIT_COMMIT: ${REELDEX_GIT_COMMIT:-}  # e.g. REELDEX_GIT_COMMIT=$(git rev-parse HEAD) docker compose ... build
+    image: reeldex-web:dev
+    # Bind to the auth-network address only (alias below), not 0.0.0.0: other containers on
+    # default/asr must not reach the port that trusts the identity header.
+    entrypoint: ["reeldex", "web", "--host", "web-internal"]
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      REELDEX_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REELDEX_EMBED_BASE_URL: http://embed:8080
+      REELDEX_MEDIA_DIR: /data/media
+      REELDEX_SECRETS_DIR: /nonexistent
+      # Place search when an owner sets an entry's location by hand: the same local Photon as the
+      # worker (default network, service `photon`). Fail-soft: if it is down the page offers the
+      # coordinate fields. Only REELDEX_PHOTON_URL is needed here, no new network or port.
+      REELDEX_GEOCODER: ${REELDEX_GEOCODER:?}
+      REELDEX_PHOTON_URL: http://photon:2322
+      # Ask page (local LLM only). Fail-soft: without these the page renders and the chat shows
+      # its error sentence. Same endpoint, CA and key file as the worker (compose.app.yaml).
+      REELDEX_LLM_BASE_URL: ${STACK_LLM_BASE_URL:?set STACK_LLM_BASE_URL in deploy/dev/.env}
+      REELDEX_LLM_CA_FILE: /etc/reeldex/ca/${STACK_LLM_CA_NAME:?set STACK_LLM_CA_NAME in deploy/dev/.env}
+      # Own directory: token-rotate replaces the file (new inode), a single-file mount would keep the old key.
+      REELDEX_LLM_API_KEY_FILE: /run/secrets/llm/llm_api_key
+      REELDEX_LLM_CHAT_PATH: ${REELDEX_LLM_CHAT_PATH:?}
+      REELDEX_LLM_MODEL: ${REELDEX_LLM_MODEL:-}
+      # Dictation (mic button on notes and Ask): the same reeldex-asr as the worker, over the
+      # external network below. Audio only passes through memory. Fail-soft: if ASR is down the
+      # button reports it and the typed text stays.
+      REELDEX_ASR_BASE_URL: http://asr:9000
+      REELDEX_WEB_TILES_FILE: /tiles/basemap.pmtiles
+      REELDEX_WEB_AVATAR_DIR: /data/avatars
+      REELDEX_WEB_ENTRY_IMAGE_DIR: /data/entry-images
+      # Calendar out: the web app only writes the logins file (Settings); the worker owns the rest.
+      REELDEX_CALENDAR_USERS_DIR: /data/calendar-users
+      REELDEX_CALDAV_URL: ${REELDEX_CALDAV_URL:-}
+      REELDEX_WEB_SOURCE_URL: ${REELDEX_WEB_SOURCE_URL:-}
+      REELDEX_AI_LINK_SECRET_FILE: /run/secrets/ai_link/ai_link_secret.conf  # feature is off without it
+      REELDEX_AI_LINK_TTL_S: ${REELDEX_AI_LINK_TTL_S:-900}
+      REELDEX_LOG_DIR: /data/logs  # web.log; host dir var/logs must exist, owner 1000 (see compose.app.yaml)
+    volumes:
+      - ../../var/media:/data/media:ro
+      # the only writable paths of the web app (profile photos, the owner's own entry photos);
+      # create them first, owner 1000:
+      #   install -d -o 1000 -g 1000 -m 750 var/avatars var/entry-images
+      - ../../var/avatars:/data/avatars
+      - ../../var/entry-images:/data/entry-images
+      # owner 1000: install -d -o 1000 -g 1000 -m 750 var/calendar/users
+      - ../../var/calendar/users:/data/calendar-users
+      - ../../var/logs:/data/logs
+      - ${REELDEX_TILES_DIR:?set REELDEX_TILES_DIR in .env}/basemap.pmtiles:/tiles/basemap.pmtiles:ro
+      - ./ca/${STACK_LLM_CA_NAME:?set STACK_LLM_CA_NAME in deploy/dev/.env}:/etc/reeldex/ca/${STACK_LLM_CA_NAME}:ro
+      - ../../secrets/llm:/run/secrets/llm:ro
+      - ../../secrets/ai_link:/run/secrets/ai_link:ro
+    networks:
+      default:
+      asr:
+      auth:
+        aliases: [web-internal]
+    depends_on: [postgres]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; urllib.request.urlopen('http://web-internal:18170/static/app.css', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  web-auth:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.5@sha256:8498b0d0ef0a7b29686414000a08aee467f02d0299c9ed1e006a8f33fc017916
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - --provider=oidc
+      - --oidc-issuer-url=${OIDC_ISSUER_URL:?set OIDC_ISSUER_URL in deploy/dev/.env}
+      - --client-id=reeldex
+      - --client-secret-file=/run/secrets/web_oidc_client_secret
+      - --cookie-secret-file=/run/secrets/web_oidc_cookie_secret
+      - --redirect-url=${REELDEX_PUBLIC_URL:?set REELDEX_PUBLIC_URL in deploy/dev/.env}/oauth2/callback
+      - --code-challenge-method=S256
+      - --cookie-secure=true
+      - --cookie-samesite=lax
+      - --cookie-name=_reeldex
+      - --email-domain=*
+      - --skip-provider-button=true
+      # Log out ends the OIDC provider's SSO session too; otherwise sign_out logs straight back in.
+      - --backend-logout-url=${OIDC_ISSUER_URL}/protocol/openid-connect/logout?id_token_hint={id_token}
+      - --reverse-proxy=true
+      - --trusted-proxy-ip=172.18.0.0/16  # ai_ai (Traefik); X-Forwarded-For/Host/Proto only
+      - --upstream=http://web-internal:18170/
+      - --pass-user-headers=true
+      - --pass-basic-auth=false
+      - --pass-access-token=false
+      - --pass-authorization-header=false
+      - --set-xauthrequest=false
+      - --http-address=0.0.0.0:4180
+      - --silence-ping-logging
+    volumes:
+      - ../../secrets/web_oidc_client_secret:/run/secrets/web_oidc_client_secret:ro
+      - ../../secrets/web_oidc_cookie_secret:/run/secrets/web_oidc_cookie_secret:ro
+    networks:
+      auth:
+      ai_ai:
+        aliases: [reeldex-web-auth]
+    depends_on: [web]
+
+  # AI link (src/reeldex/ailink.py): nginx verifies expiring links, ai-export serves the read-only
+  # export. Secret: `reeldex ai-link-secret` writes secrets/ai_link/ai_link_secret.conf (mode 600).
+  # No published port, no Traefik route here; infra routes /api/retrieve/ on the public host to ai-link:8080.
+  ai-link:
+    image: nginxinc/nginx-unprivileged:1.29-alpine
+    user: "1000:1000"  # reads the mode-600 secret of uid 1000; all writable paths are in /tmp
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ../ai-link/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../../secrets/ai_link/ai_link_secret.conf:/run/secrets/ai_link/secret.conf:ro
+    tmpfs:
+      - /tmp
+    networks:
+      ai:
+      ai_ai:
+    depends_on: [ai-export]
+
+  ai-export:
+    image: reeldex-web:dev
+    # Bind to the ai-network alias only: other containers on default must not reach the port.
+    entrypoint: ["reeldex", "ai-export", "--host", "ai-export-internal"]
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      REELDEX_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REELDEX_SECRETS_DIR: /nonexistent
+    tmpfs:
+      - /tmp
+    networks:
+      default:
+      ai:
+        aliases: [ai-export-internal]
+    depends_on: [postgres]
+
+networks:
+  auth:
+    internal: true  # no way out; only web-auth and web
+  ai:
+    internal: true  # no way out; only ai-link and ai-export
+  ai_ai:
+    external: true
+  asr:  # reeldex's own ASR project (same network the worker joins in compose.app.yaml)
+    external: true
+    name: reeldex-asr_default

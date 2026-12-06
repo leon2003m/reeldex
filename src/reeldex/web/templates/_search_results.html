@@ -1,0 +1,21 @@
+{% from "macros.html" import entry_row, lead, group_head, frame_lead %}
+{% macro snippet(text) %}{% for part, hit in hl(text) %}{% if hit %}<mark>{{ part }}</mark>{% else %}{{ part }}{% endif %}{% endfor %}{% endmacro %}
+{% macro src_hit(id, title, author, platform, created_at, thumb, snip) %}{% set ct = {'title': title, 'author': author} | source_title %}
+<a class="row src" href="/sources/{{ id }}">{{ frame_lead(thumb) }}<span class="txt"><span class="name">{% if ct.ad %}<span class="ad">AD</span> {% endif %}{{ ct.text }}</span><span class="meta">{% if platform %}{{ platform | platform_label }} &middot; {% endif %}{{ created_at | short_date }}</span><span class="snip">{{ snippet(snip) }}</span></span></a>
+{% endmacro %}
+{% if res %}
+  {% set total = res.sources | length + res.entries | length + res.notes | length + res.transcripts | length + sem | length %}
+  {% if notice %}<p class="list-empty">{{ notice }}</p>{% endif %}
+  {% if res.notes %}<h2 class="group-head">{{ _("My notes") }}</h2>
+    {% for n in res.notes %}{{ src_hit(n.source_id, n.title, none, none, n.created_at, n.thumb_id, n.snip) }}{% endfor %}{% endif %}
+  {% if res.sources %}<h2 class="group-head">{{ _("Sources") }}</h2>
+    {% for s in res.sources %}{{ src_hit(s.id, s.title, s.author, s.platform, s.created_at, s.thumb_id, s.snip) }}{% endfor %}{% endif %}
+  {% if res.entries %}<h2 class="group-head">{{ _("Entries") }}</h2>
+    {% for e in res.entries %}{% set photo = e.payload | photo_url %}{% set title = e | entry_title %}
+    <a class="row" href="/entries/{{ e.id }}" data-type="{{ e.type }}" data-has-photo="{{ 'true' if photo else 'false' }}">{{ lead(photo, title, e.type) }}<span class="txt"><span class="name">{{ title }}</span><span class="meta">{{ e | type_line }}</span><span class="snip">{{ snippet(e.snip) }}</span></span></a>{% endfor %}{% endif %}
+  {% if res.transcripts %}<h2 class="group-head">{{ _("Transcripts") }}</h2>
+    {% for t in res.transcripts %}{{ src_hit(t.source_id, t.title, none, t.platform, t.created_at, t.thumb_id, t.snip) }}{% endfor %}{% endif %}
+  {% if sem %}<h2 class="group-head">{{ _("Similar entries") }}</h2>
+    {% for e in sem %}{{ entry_row(e) }}{% endfor %}{% endif %}
+{% endif %}
+{% if compact and total %}<a class="row all" href="/search?q={{ q | urlencode }}">{{ _("All results for “%(q)s”", q=q) }}</a>{% endif %}

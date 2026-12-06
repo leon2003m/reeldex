@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, ext_link %}
+{% block title %}{{ _("Source code") }} - reeldex{% endblock %}
+{% block view %}account{% endblock %}
+{% block reading %}
+<section class="account-page">
+  <a class="back" href="/account">{{ icon('back') }}{{ _("Account settings") }}</a>
+  <h1>{{ _("Source code") }}</h1>
+  <p class="acct-who">{{ _("reeldex is free software under the GNU Affero General Public License, version 3 or later (AGPL-3.0). You can get the source code of the version running here.") }}</p>
+  <dl class="cal-login">
+    <dt>{{ _("Version") }}</dt><dd><code>{{ SOURCE.version or _("unknown") }}</code></dd>
+    {% if SOURCE.commit %}<dt>{{ _("Commit") }}</dt><dd><code>{{ SOURCE.commit }}</code></dd>{% endif %}
+    {% if SOURCE.repo %}<dt>{{ _("Repository") }}</dt><dd>{{ ext_link(SOURCE.tree or SOURCE.repo, SOURCE.tree or SOURCE.repo) }}</dd>{% endif %}
+  </dl>
+  {% if not SOURCE.repo %}<p>{{ _("The repository address is not set on this server. Ask the person who runs it for the source code of this version.") }}</p>{% endif %}
+</section>
+{% endblock %}

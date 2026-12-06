@@ -1,0 +1,129 @@
+/* /dates: the list, and the calendar (the vendored FullCalendar, vendor/fullcalendar) dressed in
+ * the app's tokens (tokens.css) instead of the library's blue default. Everything calendar-ish is
+ * scoped to .dates-list. Script: dates.js. */
+
+/* today is the one warm accent; the chosen day is a quiet rounded tint, so the two never look alike */
+.dates-list { --cal-today: oklch(0.58 0.16 32); --cal-on-today: #fff; --cal-gap: 2px; }
+:root[data-theme="dark"] .dates-list { --cal-today: oklch(0.70 0.15 32); --cal-on-today: #1B100D; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dates-list { --cal-today: oklch(0.70 0.15 32); --cal-on-today: #1B100D; } }
+
+/* the page: the calendar needs room, so there is no reading pane here */
+body[data-view="dates"] .reading { display: none; }
+body[data-view="dates"] .list { width: auto; flex: 1; min-width: 0; border-right: 0; }
+.dates-scroll { padding-bottom: 32px; }
+.dates-scroll > * { max-width: 980px; margin-inline: auto; }
+.dates-agenda { max-width: 760px; margin-inline: 0; }
+@media (min-width: 768px) { .dates-agenda { margin-inline: auto; } }
+@media (max-width: 767px) { .dates-scroll { padding-bottom: calc(var(--tabbar-h) + 24px); } }
+@media (min-width: 768px) {
+  .dates-scroll > * { margin-inline: 0; }
+  .dates-scroll > .cal-switch { margin-left: 20px; width: 360px; }
+  .dates-agenda { padding: 0 12px; }
+  .dates-cal { padding: 0 12px; }
+}
+
+/* ---- the view switch: a thumb that glides under the pressed segment --------------------------- */
+.cal-switch { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 16px 8px; padding: 2px; border-radius: var(--r-md); background: var(--fill-subtle); }
+.cal-switch button { position: relative; z-index: 1; display: grid; place-items: center; min-height: 40px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; transition: color var(--dur-fast) var(--ease-out); }
+.cal-switch button[aria-pressed="true"] { color: var(--ink); font-weight: 500; }
+.cal-thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / 3); border-radius: var(--r-sm); background: var(--bg-raised); box-shadow: var(--shadow-sm); transition: transform var(--dur-slow) var(--ease-spring); }
+.dates-list:not([data-ready]) .cal-thumb { transition: none; }
+@media (max-width: 767px) { .cal-switch { margin: 0 16px 10px; } .cal-switch button { min-height: 44px; font-size: 15px; } }
+.dates-list.no-cal .cal-switch { display: none; }
+
+[data-mode="month"] .cal-thumb { transform: translateX(100%); }
+[data-mode="week"] .cal-thumb { transform: translateX(200%); }
+/* panels change with a soft rise */
+.dates-agenda.rise, .dates-cal.rise { animation: rx-rise var(--dur-base) var(--ease-out); }
+
+/* ---- event type chips: one wrapping row above the calendar ----------------------------------- */
+.cal-types { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 13px 7px; padding: 3px; max-height: 152px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.cal-types[hidden] { display: none; }
+.cal-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-round); background: none; box-shadow: 0 0 0 1px var(--line-strong); font: inherit; font-size: 13.5px; line-height: 1.2; color: var(--ink-3); cursor: pointer; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.cal-chip:hover { background: var(--fill-hover); }
+.cal-chip[aria-pressed="true"] { background: var(--fill-selected); box-shadow: 0 0 0 1.5px var(--ink-3); color: var(--ink); font-weight: 500; }
+.cal-chip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-chip-n { flex: none; font: 500 12px/1 var(--font-mono); color: var(--muted); }
+@media (max-width: 767px) { .cal-chip { min-height: 40px; font-size: 14px; } }
+@media (min-width: 768px) { .cal-types { margin-inline: 9px; } }
+
+/* ---- FullCalendar (breezy theme): its palette variables take the app's tokens ----------------- */
+.dates-list {
+  --fc-breezy-primary: var(--cal-today); --fc-breezy-primary-over: var(--cal-today);
+  --fc-breezy-primary-foreground: var(--cal-on-today);
+  --fc-breezy-secondary: transparent; --fc-breezy-secondary-over: var(--fill-hover);
+  --fc-breezy-secondary-border: transparent; --fc-breezy-secondary-foreground: var(--ink-3);
+  --fc-breezy-secondary-icon: var(--ink-3); --fc-breezy-secondary-icon-over: var(--ink);
+  --fc-breezy-event: var(--tile-place-fg); --fc-breezy-event-contrast: var(--tile-place-bg);
+  --fc-breezy-background-event: var(--faint); --fc-breezy-now: var(--cal-today);
+  --fc-breezy-highlight: var(--fill-selected); --fc-breezy-selected: var(--fill-selected);
+  --fc-breezy-popover: var(--bg-raised); --fc-breezy-popover-border: var(--line-strong);
+  --fc-breezy-background: var(--bg); --fc-breezy-faint: color-mix(in srgb, var(--fill-subtle) 55%, transparent); --fc-breezy-muted: var(--fill-hover);
+  --fc-breezy-strong: var(--fill-selected); --fc-breezy-stronger: var(--line-strong); --fc-breezy-strongest: var(--line-strong);
+  --fc-breezy-foreground: var(--ink-2); --fc-breezy-faint-foreground: var(--faint);
+  --fc-breezy-muted-foreground: var(--muted); --fc-breezy-strong-foreground: var(--ink);
+  --fc-breezy-border: var(--line); --fc-breezy-muted-border: var(--line); --fc-breezy-strong-border: var(--line-strong);
+  --fc-breezy-ring-color: var(--focus);
+}
+.dates-grid { padding: 0 8px; }
+.dates-list .rx-more { border-color: transparent; color: var(--muted); }
+.dates-list .rx-tb { background: transparent; }
+.dates-list .rx-hd { display: flex; flex-direction: column; align-items: center; padding: 4px 0; line-height: 1.2; }
+.dates-list .rx-wd { display: block; font-size: 12px; font-weight: 500; color: var(--faint); }
+.dates-list .rx-dn { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border-radius: var(--r-round); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.dates-list .rx-dn.is-today { background: var(--cal-today); color: var(--cal-on-today); font-weight: 650; }
+.dates-list .rx-sel { border-radius: var(--r-md); }
+.dates-grid, .dates-grid * { -webkit-tap-highlight-color: transparent; }
+/* the entry type picks the bar's tint (the theme derives the soft fill from --fc-breezy-event) */
+.dates-list .t-place { --fc-breezy-event: var(--tile-place-fg); --fc-breezy-event-contrast: var(--tile-place-bg); }
+.dates-list .t-tool { --fc-breezy-event: var(--tile-tool-fg); --fc-breezy-event-contrast: var(--tile-tool-bg); }
+.dates-list .t-idea { --fc-breezy-event: var(--tile-idea-fg); --fc-breezy-event-contrast: var(--tile-idea-bg); }
+.dates-list .t-recipe { --fc-breezy-event: var(--tile-recipe-fg); --fc-breezy-event-contrast: var(--tile-recipe-bg); }
+
+/* the grid keeps one height per view, so what sits under it does not jump between months */
+.dates-grid.to-next .fc-view-harness, .dates-grid.to-next > * { animation: cal-from-next var(--dur-base) var(--ease-out); }
+.dates-grid.to-prev .fc-view-harness, .dates-grid.to-prev > * { animation: cal-from-prev var(--dur-base) var(--ease-out); }
+@keyframes cal-from-next { from { opacity: 0; transform: translateX(14px); } }
+@keyframes cal-from-prev { from { opacity: 0; transform: translateX(-14px); } }
+
+/* ---- the chosen day, under the calendar ------------------------------------------------------- */
+.dates-day { padding: 18px 12px 8px; border-top: 1px solid var(--line); margin: 8px 8px 0; }
+.dates-day-title { margin: 0; padding: 0 8px 4px; font-size: 20px; font-weight: 650; letter-spacing: var(--tracking-title); line-height: 1.2; }
+.dates-day-title .date-badge { vertical-align: middle; margin-left: 6px; font-weight: 400; }
+.dates-day-list { min-height: 132px; transition: height var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.dates-day-list.is-out { opacity: 0; transform: translateY(4px); }
+.dates-day-list.is-in { overflow: hidden; animation: rx-rise var(--dur-base) var(--ease-out); }
+.cal-items { display: flex; flex-direction: column; }
+.cal-item { margin: 0; border-radius: var(--r-md); transition: background-color var(--dur-slow) var(--ease-out); }
+.cal-item.is-flash { background: var(--fill-selected); }
+.cal-item-link { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px; border-radius: var(--r-md); color: var(--ink); }
+.cal-item-link:hover { background: var(--fill-hover); }
+.cal-item-link:active { background: var(--fill-selected); }
+.cal-item .txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cal-item .name { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.cal-item .meta { font-size: 13px; color: var(--muted); white-space: normal; }
+.cal-item .meta .date-range { font-weight: 500; color: var(--ink-2); }
+.cal-src { margin: -2px 8px 6px 68px; font-size: 12.5px; }
+.cal-src a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.cal-group { margin: 0; padding: 14px 8px 4px; font-size: 12px; font-weight: 400; color: var(--faint); }
+.cal-none { margin: 0; padding: 8px; font-size: 14px; color: var(--faint); }
+.cal-runs > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 13px; color: var(--muted); }
+.cal-runs > summary::-webkit-details-marker { display: none; }
+.cal-runs > summary::after { content: ""; width: 6px; height: 6px; margin-left: 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform var(--dur-base) var(--ease-out); }
+.cal-runs[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
+.cal-runs[open] > :not(summary) { animation: rx-rise var(--dur-base) var(--ease-out); }
+
+/* two columns where there is room: calendar left, the day beside it */
+@media (min-width: 1100px) {
+  .dates-scroll > .dates-cal { max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 8px 28px; align-items: start; }
+  .dates-cal .dates-day { position: sticky; top: 0; border-top: 0; margin: 0; padding-top: 8px; }
+}
+@media (max-width: 360px) { .cal-switch { margin-left: 12px; margin-right: 12px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-thumb, .dates-day-list, .dates-grid > *, .dates-agenda, .dates-cal, .cal-runs > summary::after { transition: none; animation: none; }
+  .dates-day-list.is-in, .cal-runs[open] > :not(summary) { animation: none; }
+}
+
+/* select mode works on the list; the calendar grid has no checkboxes */
+.dates-list:not([data-mode="list"]) .select-btn, .dates-list:not([data-mode="list"]) .select-bar { display: none; }

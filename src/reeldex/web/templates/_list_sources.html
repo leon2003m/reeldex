@@ -1,0 +1,48 @@
+{% from "macros.html" import list_head, icon, select_bar with context %}
+<section class="list" aria-label="{{ _('Sources') }}" data-claude-prefix="{{ CLAUDE_PREFIX }}" data-claude-template="{{ claude_text(['{refs}']) }}" data-select-max="{{ CLAUDE_MAX }}" data-select-kind="sources" data-delete-url="/sources/delete" data-reindex-url="/sources/reindex" data-after-url="/">
+  {{ list_head(_('Sources'), pager.total, qurl('/', platform=platform, status=status), sort, 'p' if selected else 'h1', select=true) }}
+  {% include "_progress.html" %}
+  {% set placeholder = _('Filter by title or author') %}{% set action = '/' %}{% set fragment = '/sources/fragment' %}
+  {% set hidden = {'platform': platform, 'status': status, 'sort': sort} %}
+  {% include "_filter.html" %}
+  {% if shell.platforms | length > 1 %}
+  <nav class="tabs" aria-label="{{ _('Platforms') }}">
+    <a href="{{ qurl('/', status=status) }}"{% if not platform %} aria-current="page"{% endif %}>{{ _("All") }} <span class="n">{{ shell.sources }}</span></a>
+    {% for p, pn in shell.platforms %}<a href="{{ qurl('/', platform=p, status=status) }}"{% if platform == p %} aria-current="page"{% endif %}>{{ p | platform_label }} <span class="n">{{ pn }}</span></a>{% endfor %}
+  </nav>
+  {% endif %}
+  {% set open_st = [] %}{% for st in statuses %}{% if st != 'done' and shell.statuses.get(st) %}{% set _n = open_st.append(st) %}{% endif %}{% endfor %}
+  {% if open_st %}
+  <nav class="tabs sub" aria-label="{{ _('Status') }}">
+    <a href="{{ qurl('/', platform=platform) }}"{% if not status %} aria-current="page"{% endif %}>{{ _("Any status") }}</a>
+    {% for st in open_st %}<a href="{{ qurl('/', platform=platform, status=st) }}"{% if status == st %} aria-current="page"{% endif %}>{{ STATUS_LABEL[st] }} <span class="n">{{ shell.statuses[st] }}</span></a>{% endfor %}
+  </nav>
+  {% endif %}
+  <div class="list-scroll" id="list-body" data-selected="{{ selected }}">
+    {% include "_source_list.html" %}
+  </div>
+  {# Select mode: copies one ref line for all ticked videos, or deletes them after asking. #}
+  {% set limit = _('Up to %(n)s videos at a time', n=CLAUDE_MAX) %}
+  {% set t = {
+    'title_one': _('Delete this video?'),
+    'title_other': _('Delete %(n)s videos?', n='{n}'),
+    'text': _('The videos and the entries found only in them are deleted for good, with their notes, frames and photos. This cannot be undone.'),
+    'done_one': ngettext('%(n)s video deleted', '%(n)s videos deleted', 1),
+    'done_other': ngettext('%(n)s video deleted', '%(n)s videos deleted', 2, n='{n}'),
+    'reindex_title_one': _('Re-index this video?'),
+    'reindex_title_other': _('Re-index %(n)s videos?', n='{n}'),
+    'reindex_text': _('They run through the current pipeline again and stay readable meanwhile. Your notes, photos and locations stay; automatic text can change. This can take a while.'),
+    'reindex_ok': _('Re-index'),
+    'reindex_queued': _('%(n)s queued', n='{n}'),
+    'reindex_busy_one': ngettext('%(n)s already running', '%(n)s already running', 1),
+    'reindex_busy_other': ngettext('%(n)s already running', '%(n)s already running', 2, n='{n}'),
+    'reindex_over': _('%(n)s over the limit', n='{n}'),
+    'reindex_skipped': _('%(n)s skipped', n='{n}'),
+    'reindex_failed': _('%(n)s not queued', n='{n}'),
+    'reindex_none': _('Nothing to re-index.'),
+    'reindex_offline': _('No connection. Nothing was queued.'),
+    'busy_one': ngettext('%(n)s video is still being processed and was kept', '%(n)s videos are still being processed and were kept', 1),
+    'busy_other': ngettext('%(n)s video is still being processed and was kept', '%(n)s videos are still being processed and were kept', 2, n='{n}'),
+  } %}
+  {{ select_bar(_('Selected videos'), limit, t, copy=true) }}
+</section>

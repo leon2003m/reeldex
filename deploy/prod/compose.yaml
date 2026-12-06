@@ -1,0 +1,399 @@
+# reeldex production stack. Image-only (no build): the images come from the Forgejo CI workflow
+# (.forgejo/workflows/image.yml) and are pinned by digest in .env. See README.md.
+#   docker compose --env-file .env up -d                       # core stack
+#   docker compose --env-file .env --profile bot --profile radicale up -d
+#
+# Trust boundary (same as deploy/dev/compose.web.yaml): the web app trusts the identity header
+# X-Forwarded-User and has no source-IP check. It is therefore reachable ONLY by web-auth
+# (oauth2-proxy), over the `auth` network (internal: true, nothing else on it). `web` listens ONLY
+# on its alias on that network (--host web-internal), publishes no port and is not on Traefik's
+# network. Only web-auth is on the external Traefik network. No service publishes a port.
+#
+# Host layout under ${REELDEX_ROOT} (default /opt/docker/reeldex), all owned by uid 1000 unless noted:
+#   var/<name>      read-write state    secrets/<name>  secret files    data/<name>  external data
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-reeldex: &reeldex
+  <<: *hardening
+  image: ${REGISTRY:?}/forgejo/apps/reeldex-worker@${REELDEX_WORKER_DIGEST:?}
+  user: "1000:1000"
+  tmpfs:
+    - /tmp:size=512m,uid=1000,gid=1000,mode=1777
+  environment: &reeldex-env
+    # TODO(infra/app): the app has no *_FILE setting for the database URL (src/reeldex/config.py),
+    # so the URL, including the password, comes from .env. See README.
+    REELDEX_DATABASE_URL: ${REELDEX_DATABASE_URL:?}
+    REELDEX_LLM_BASE_URL: ${STACK_LLM_BASE_URL:?}
+    REELDEX_LLM_CA_FILE: /etc/reeldex/ca/${STACK_LLM_CA_NAME:?}
+    REELDEX_LLM_CHAT_PATH: ${REELDEX_LLM_CHAT_PATH:?}
+    REELDEX_LLM_MODELS_PATH: ${REELDEX_LLM_MODELS_PATH:?}
+    REELDEX_LLM_MODEL: ${REELDEX_LLM_MODEL:-}
+    REELDEX_GEOCODER: ${REELDEX_GEOCODER:?}
+    REELDEX_MATRIX_ALLOWED_USERS: ${REELDEX_MATRIX_ALLOWED_USERS:-}
+    REELDEX_EMBED_BASE_URL: http://embed:8080
+    REELDEX_PHOTON_URL: http://photon:2322
+    REELDEX_ASR_BASE_URL: ${REELDEX_ASR_BASE_URL:?}
+    REELDEX_SEARCH_URL: http://searxng:8080
+    REELDEX_MATRIX_HOMESERVER: ${REELDEX_MATRIX_HOMESERVER_URL:-}
+    REELDEX_MEDIA_DIR: /data/media
+    REELDEX_VAULT_DIR: /data/vault
+    REELDEX_WEB_ENTRY_IMAGE_DIR: /data/entry-images
+    REELDEX_SECRETS_DIR: /run/secrets/reeldex
+    REELDEX_LLM_API_KEY_FILE: /run/secrets/reeldex/llm/llm_api_key  # rotated by token-rotate
+    REELDEX_MATRIX_STORE_DIR: /data/matrix-store
+    REELDEX_CALENDAR_DIR: /data/calendar
+    REELDEX_CALENDAR_USERS_DIR: /data/calendar-users
+    REELDEX_CALDAV_URL: ${REELDEX_CALDAV_URL:-}  # empty: calendar out is off
+    REELDEX_PUBLIC_BASE_URL: ${REELDEX_PUBLIC_URL:?}  # result links in bot replies + calendar
+    REELDEX_LOG_DIR: /data/logs
+  volumes:
+    - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/media:/data/media
+    - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/vault:/data/vault
+    - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/entry-images:/data/entry-images
+    - ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/app:/run/secrets/reeldex:ro
+    - ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/ca:/etc/reeldex/ca:ro
+    - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/calendar/collections:/data/calendar
+    - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/calendar/users:/data/calendar-users
+    - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/logs:/data/logs
+  depends_on:
+    postgres: {condition: service_healthy}
+    embed: {condition: service_healthy}
+
+services:
+  postgres:
+    <<: *hardening
+    image: ${REGISTRY:?}/forgejo/apps/reeldex-postgres@${REELDEX_POSTGRES_DIGEST:?}  # deploy/postgres/Dockerfile: PG 17 + pgvector on plain Alpine
+    user: "999:999"  # postgres in the image; var/pgdata must be owned by 999, mode 700. The image has no privilege drop (no gosu), so it must not be started as root
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/pgdata:/var/lib/postgresql/data
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=999,gid=999
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # bge-m3 embeddings (1024d), CPU only (the VM has no GPU). Model: data/models/bge-m3-q8_0.gguf
+  # (https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF/resolve/main/bge-m3-q8_0.gguf)
+  embed:
+    <<: *hardening
+    # TODO(infra): the ghcr proxy project name follows the existing pattern ${REGISTRY}/ghcr/...
+    image: ${REGISTRY:?}/ghcr/ggml-org/llama.cpp:server-b12316@sha256:2103d1f4f2e2e223ad80587dcb39fc15a9f912f29ae1fa9fc1193fe8c1aea82f
+    user: "1000:1000"
+    command: >
+      -m /models/bge-m3-q8_0.gguf --embeddings --pooling cls
+      -c 8192 -b 8192 -ub 8192 -np 1 -t 4 --alias bge-m3
+      --host 0.0.0.0 --port 8080
+    volumes:
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/data/models:/models:ro
+    tmpfs:
+      - /tmp:uid=1000,gid=1000
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
+
+  # Photon (komoot) geocoder for saved places: local only. Data: GraphHopper per-country dump in
+  # data/photon (photon-0.7.2.jar and the index dir `de`). The index is written by Photon: mounted rw.
+  photon:
+    <<: *hardening
+    image: ${REGISTRY:?}/dockerhub/library/eclipse-temurin:21.0.13_9-jre-noble@sha256:0d57a8e90c2bb844c5a8e1b2b71e11eff06dad7edcfd803cd21ed4ae203b2515
+    user: "1000:1000"
+    command: >
+      java -Xmx1g -jar /photon/photon.jar -data-dir /data -listen-ip 0.0.0.0 -listen-port 2322
+    volumes:
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/data/photon/photon-0.7.2.jar:/photon/photon.jar:ro
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/data/photon/de:/data
+    tmpfs:
+      - /tmp:uid=1000,gid=1000
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf 'http://127.0.0.1:2322/api?q=Berlin&limit=1' >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+
+  searxng:
+    <<: *hardening
+    image: ${REGISTRY:?}/dockerhub/searxng/searxng:2026.11.11-626105eec@sha256:606fc8852a53f0be4ac05116950ff480f6f56b8ef7d77b366868cc76478036e5
+    environment:
+      # TODO(app): SearXNG has no *_FILE variant; the secret comes from .env (mode 600).
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?}
+    volumes:
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/data/searxng/settings.yml:/etc/searxng/settings.yml:ro  # copy of deploy/searxng/settings.yml
+    tmpfs:
+      - /var/cache/searxng:uid=977,gid=977
+      - /tmp
+    mem_limit: 256m
+
+  worker:
+    <<: *reeldex
+    command: ["worker"]
+    mem_limit: 1536m
+    networks: [default, redlib, ytdlp]
+    environment:
+      <<: *reeldex-env
+      REELDEX_YTDLP_PROXY: http://ytdlp-egress:3128  # yt-dlp only reaches the video platforms
+      REELDEX_REDDIT_REDLIB_URL: http://redlib:8080  # Reddit source 2 (after the official API)
+    depends_on:
+      postgres: {condition: service_healthy}
+      embed: {condition: service_healthy}
+      searxng: {condition: service_started}
+      ytdlp-egress: {condition: service_healthy}
+
+  # Egress proxy for yt-dlp only (Squid, domain allowlist, no private ranges; see deploy/ytdlp-egress/
+  # and deploy/prod/README.md). The worker reaches it over the internal network `ytdlp`; only the proxy
+  # also sits on `ytdlp-out`, which has internet access. No published port, no secrets, no reeldex env.
+  # Squid runs as its own user `proxy` (13): the image entrypoint's setgid step needs caps we drop.
+  ytdlp-egress:
+    <<: *hardening
+    image: ${REGISTRY:?}/dockerhub/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029  # Canonical Squid 6.13
+    user: "13:13"
+    tmpfs:
+      - /tmp:uid=13,gid=13
+      - /run:uid=13,gid=13
+      - /var/spool/squid:uid=13,gid=13
+      - /var/log/squid:uid=13,gid=13
+    volumes:
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/data/ytdlp-egress/squid.conf:/etc/squid/squid.conf:ro  # copy of deploy/ytdlp-egress/squid.conf
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/data/ytdlp-egress/allowed-domains.txt:/etc/squid/allowed-domains.txt:ro  # copy of deploy/ytdlp-egress/allowed-domains.txt
+    networks: [ytdlp, ytdlp-out]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "squid -k check -f /etc/squid/squid.conf || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redlib, Nachtalb fork (github.com/Nachtalb/redlib; upstream redlib-org is blocked by Reddit
+  # since 2026): a private Reddit front end the worker reads Reddit posts from when no official
+  # API credentials exist (before the Arctic Shift archive). It must reach reddit.com, so its
+  # network `redlib` is NOT internal; it holds only redlib and the worker. No published port, no
+  # secrets. Pinned by tag and digest; bump both together. Third-party code with egress: it runs as
+  # the image's own non-root user 65532 with the common hardening (read-only, no capabilities,
+  # no-new-privileges). The ghcr proxy project follows the existing pattern ${REGISTRY}/ghcr/...
+  redlib:
+    <<: *hardening
+    image: ${REGISTRY:?}/ghcr/nachtalb/redlib:sha-60c8fcd@sha256:6d2148ade189a0b21358152456b86640c89948a730e7e8d9ff96752bbcffae50
+    environment:
+      REDLIB_ROBOTS_DISABLE_INDEXING: "on"
+      REDLIB_BANNER: ""
+      REDLIB_DEFAULT_HIDE_AWARDS: "on"
+      REDLIB_DEFAULT_USE_HLS: "on"  # video posts carry the HLS playlist (video with audio)
+      REDLIB_DEFAULT_SHOW_NSFW: "on"  # a saved post is the owner's choice; nothing is hidden
+      REDLIB_DEFAULT_AUTOPLAY_VIDEOS: "off"
+    networks: [redlib]
+    mem_limit: 128m
+
+  web:
+    <<: *hardening
+    image: ${REGISTRY:?}/forgejo/apps/reeldex-web@${REELDEX_WEB_DIGEST:?}
+    # Bind to the auth-network alias only, not 0.0.0.0: other containers on `default` must not
+    # reach the port that trusts the identity header.
+    entrypoint: ["reeldex", "web", "--host", "web-internal"]
+    user: "1000:1000"
+    environment:
+      REELDEX_DATABASE_URL: ${REELDEX_DATABASE_URL:?}  # TODO(app): see worker
+      REELDEX_EMBED_BASE_URL: http://embed:8080
+      REELDEX_MEDIA_DIR: /data/media
+      REELDEX_SECRETS_DIR: /nonexistent
+      REELDEX_GEOCODER: ${REELDEX_GEOCODER:?}
+      REELDEX_PHOTON_URL: http://photon:2322
+      REELDEX_LLM_BASE_URL: ${STACK_LLM_BASE_URL:?}
+      REELDEX_LLM_CA_FILE: /etc/reeldex/ca/${STACK_LLM_CA_NAME:?}
+      # Own directory: token-rotate replaces the file (new inode), a single-file mount keeps the old key.
+      REELDEX_LLM_API_KEY_FILE: /run/secrets/llm/llm_api_key
+      REELDEX_LLM_CHAT_PATH: ${REELDEX_LLM_CHAT_PATH:?}
+      REELDEX_LLM_MODEL: ${REELDEX_LLM_MODEL:-}
+      REELDEX_ASR_BASE_URL: ${REELDEX_ASR_BASE_URL:?}
+      REELDEX_WEB_TILES_FILE: /tiles/basemap.pmtiles
+      REELDEX_WEB_AVATAR_DIR: /data/avatars
+      REELDEX_WEB_ENTRY_IMAGE_DIR: /data/entry-images
+      REELDEX_CALENDAR_USERS_DIR: /data/calendar-users
+      REELDEX_CALDAV_URL: ${REELDEX_CALDAV_URL:-}
+      REELDEX_PUBLIC_BASE_URL: ${REELDEX_PUBLIC_URL:?}
+      REELDEX_LOG_DIR: /data/logs
+      REELDEX_AI_LINK_SECRET_FILE: /run/secrets/ai_link/ai_link_secret.conf  # feature is off without it
+      REELDEX_AI_LINK_TTL_S: ${REELDEX_AI_LINK_TTL_S:-900}
+    volumes:
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/app/ai_link:/run/secrets/ai_link:ro
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/media:/data/media:ro
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/avatars:/data/avatars
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/entry-images:/data/entry-images
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/calendar/users:/data/calendar-users
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/logs:/data/logs
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/data/tiles/basemap.pmtiles:/tiles/basemap.pmtiles:ro
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/ca/${STACK_LLM_CA_NAME:?}:/etc/reeldex/ca/${STACK_LLM_CA_NAME}:ro
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/app/llm:/run/secrets/llm:ro
+    tmpfs:
+      - /tmp:size=64m,uid=1000,gid=1000,mode=1777
+    networks:
+      default:
+      auth:
+        aliases: [web-internal]
+    depends_on:
+      postgres: {condition: service_healthy}
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; urllib.request.urlopen('http://web-internal:18170/static/app.css', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  web-auth:
+    <<: *hardening
+    # TODO(infra): quay proxy project name assumed to be `quay`; adjust if different.
+    image: ${REGISTRY:?}/quay/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+    user: "1000:1000"
+    command:
+      - --provider=oidc
+      - --oidc-issuer-url=${OIDC_ISSUER_URL:?}
+      - --client-id=${OIDC_CLIENT_ID:?}
+      - --client-secret-file=/run/secrets/web_oidc_client_secret
+      - --cookie-secret-file=/run/secrets/web_oidc_cookie_secret
+      - --redirect-url=${REELDEX_PUBLIC_URL:?}/oauth2/callback
+      - --code-challenge-method=S256
+      - --cookie-secure=true
+      - --cookie-samesite=lax
+      - --cookie-name=_reeldex
+      - --email-domain=*
+      - --skip-provider-button=true
+      # Log out ends the OIDC provider's SSO session too; otherwise sign_out logs straight back in.
+      - --backend-logout-url=${OIDC_ISSUER_URL}/protocol/openid-connect/logout?id_token_hint={id_token}
+      - --reverse-proxy=true
+      - --trusted-proxy-ip=${REELDEX_TRUSTED_PROXY_CIDR:?}  # Traefik; X-Forwarded-For/Host/Proto only
+      - --upstream=http://web-internal:18170/
+      - --pass-user-headers=true
+      - --pass-basic-auth=false
+      - --pass-access-token=false
+      - --pass-authorization-header=false
+      - --set-xauthrequest=false
+      - --http-address=0.0.0.0:4180
+      - --silence-ping-logging
+    secrets: [web_oidc_client_secret, web_oidc_cookie_secret]
+    networks:
+      auth:
+      traefik:
+        aliases: [reeldex-web-auth]
+    depends_on: [web]
+    mem_limit: 128m
+
+  # Optional Matrix capture bot (outgoing connections only). Only ONE bot may use var/matrix-store.
+  bot:
+    <<: *reeldex
+    profiles: ["bot"]
+    command: ["bot"]
+    mem_limit: 384m
+    volumes:
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/media:/data/media
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/vault:/data/vault  # "weg 2 4" deletes vault notes
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/matrix-store:/data/matrix-store
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/logs:/data/logs
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/app:/run/secrets/reeldex:ro
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/ca:/etc/reeldex/ca:ro
+
+  # Optional CalDAV server for the outbound calendar: no reeldex code, no database, no secrets.
+  # Shares an internal network only with Traefik (calendar-edge); no published port.
+  radicale:
+    <<: *hardening
+    image: ${REGISTRY:?}/forgejo/apps/reeldex-radicale@${REELDEX_RADICALE_DIGEST:?}
+    profiles: ["radicale"]
+    user: "1000:1000"
+    tmpfs:
+      - /tmp:size=64m,uid=1000,gid=1000,mode=1777
+    volumes:
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/calendar/collections:/data/collections
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/calendar/users:/data/users:ro
+    networks:
+      calendar-edge:
+        aliases: [reeldex-radicale]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 5232), 3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # AI link (src/reeldex/ailink.py). nginx verifies the signed, expiring link (secure_link); only
+  # valid requests reach ai-export, a read-only listener that trusts nginx. No published ports;
+  # the Traefik route for /api/retrieve/ on the public host (to reeldex-ai-link:8080, without
+  # oauth2-proxy, priority above the web-auth router) is in infra's edge config.
+  ai-link:
+    <<: *hardening
+    # index digest, mirrored by infra via the Harbor dockerhub proxy (2026-11-15)
+    image: ${REGISTRY:?}/dockerhub/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    user: "1000:1000"  # reads the mode-600 secret of uid 1000; all writable paths are in /tmp
+    volumes:
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/data/ai-link/nginx.conf:/etc/nginx/nginx.conf:ro  # copy of deploy/ai-link/nginx.conf
+      # file mount: after `reeldex ai-link-secret --force` restart ai-link and web (new inode)
+      - ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/app/ai_link/ai_link_secret.conf:/run/secrets/ai_link/secret.conf:ro
+    tmpfs:
+      - /tmp
+    networks:
+      ai:
+      traefik:
+        aliases: [reeldex-ai-link]  # edge route /api/retrieve/ -> reeldex-ai-link:8080
+    depends_on: [ai-export]
+    mem_limit: 128m
+
+  ai-export:
+    <<: *hardening
+    image: ${REGISTRY:?}/forgejo/apps/reeldex-web@${REELDEX_WEB_DIGEST:?}
+    # Bind to the ai-network alias only: other containers on `default` must not reach this port.
+    entrypoint: ["reeldex", "ai-export", "--host", "ai-export-internal"]
+    user: "1000:1000"
+    environment:
+      REELDEX_DATABASE_URL: ${REELDEX_DATABASE_URL:?}  # TODO(app): see worker
+      REELDEX_SECRETS_DIR: /nonexistent
+    tmpfs:
+      - /tmp:size=16m,uid=1000,gid=1000,mode=1777
+    networks:
+      default:
+      ai:
+        aliases: [ai-export-internal]
+    depends_on:
+      postgres: {condition: service_healthy}
+    mem_limit: 256m
+
+secrets:
+  # Plain file secrets (host mode/owner is what the container sees: see README for owners).
+  postgres_password:
+    file: ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/postgres_password
+  web_oidc_client_secret:
+    file: ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/web_oidc_client_secret
+  web_oidc_cookie_secret:
+    file: ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/web_oidc_cookie_secret
+
+networks:
+  default: {}
+  ytdlp:
+    internal: true  # no way out; only ytdlp-egress and the worker
+  ytdlp-out: {}  # internet access for ytdlp-egress alone
+  redlib: {}  # only redlib and worker (redlib needs egress to reddit.com, so not `internal`)
+  auth:
+    internal: true  # no way out; only web-auth and web
+  ai:
+    internal: true  # no way out; only ai-link and ai-export
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:?}
+  calendar-edge:  # only Traefik and Radicale
+    external: true
+    name: ${CALENDAR_EDGE_NETWORK:-reeldex-calendar-edge}

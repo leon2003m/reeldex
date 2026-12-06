@@ -1,0 +1,24 @@
+# Read-only calendar: an owner may read their own principal and calendar, nothing else, and nobody
+# may write, create or delete anything (the worker is the only writer). The first matching section
+# wins; no match means no access.
+#
+# R lists a principal (discovery), r reads the items of a calendar. No w/W: PUT, DELETE, MKCALENDAR
+# and PROPPATCH are refused.
+
+# "/" (PROPFIND for the current-user-principal)
+[root]
+user: .+
+collection:
+permissions: R
+
+# /<user>/
+[principal]
+user: .+
+collection: {user}
+permissions: R
+
+# /<user>/<calendar>/
+[calendars]
+user: .+
+collection: {user}/[^/]+
+permissions: r

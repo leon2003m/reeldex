@@ -1,0 +1,191 @@
+/* reeldex · direction 1a "Split view" · design tokens
+   Light values are taken from the prototype. Dark values are a proposed
+   starting point (not yet mocked) and follow the same roles. */
+
+@font-face { font-family: "Geist"; src: url("/static/vendor/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/static/vendor/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces */
+  --bg:            #FAF9F7;   /* main canvas, list + reading pane */
+  --bg-sidebar:    #F3F2EF;   /* sidebar */
+  --bg-raised:     #FFFFFF;   /* buttons, search trigger, composer, popups */
+  --bg-map:        #F1F0EC;   /* map fallback colour */
+  --fill-subtle:   rgba(29, 28, 26, .045); /* filter inputs, info boxes */
+  --fill-hover:    rgba(29, 28, 26, .05);
+  --fill-selected: rgba(29, 28, 26, .07);  /* selected row / active nav */
+  --fill-bubble:   rgba(29, 28, 26, .06);  /* user chat bubble, timestamp chip */
+
+  /* Ink */
+  --ink:           #1D1C1A;   /* primary text, primary button bg */
+  --ink-2:         #33312E;   /* body copy */
+  --ink-3:         #45433F;   /* secondary nav text */
+  --muted:         #6E6B65;   /* meta lines (kind · address) */
+  --faint:         #8A867F;   /* section labels, counts, hints */
+  --faint-2:       #9A968F;   /* tertiary, kbd hints */
+  --on-ink:        #FAF9F7;   /* text on primary button */
+
+  /* Lines */
+  --line:          rgba(29, 28, 26, .07);  /* pane dividers, row separators */
+  --line-strong:   rgba(29, 28, 26, .10);  /* secondary button ring */
+
+  /* Type colours: same lightness + chroma, hue varies */
+  --type-place:    oklch(0.60 0.12 50);
+  --type-tool:     oklch(0.60 0.12 250);
+  --type-idea:     oklch(0.60 0.12 305);
+  --type-recipe:   oklch(0.60 0.12 145);
+  --tile-place-bg: oklch(0.94 0.03 50);   --tile-place-fg: oklch(0.50 0.11 50);
+  --tile-tool-bg:  oklch(0.94 0.025 250); --tile-tool-fg:  oklch(0.50 0.11 250);
+  --tile-idea-bg:  oklch(0.94 0.025 305); --tile-idea-fg:  oklch(0.50 0.11 305);
+  --tile-recipe-bg:oklch(0.94 0.025 145); --tile-recipe-fg:oklch(0.50 0.11 145);
+  --avatar-bg:     oklch(0.86 0.05 50);   --avatar-fg:     oklch(0.38 0.08 50);
+  --ring-fill:     oklch(0.60 0.12 50 / .08); /* city-only area on map */
+  --ring-stroke:   oklch(0.60 0.12 50 / .60);
+  --focus:         oklch(0.56 0.15 40);
+
+  /* Type */
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --fs-11: 11px;   /* tab bar labels, map attribution */
+  --fs-12: 12px;   /* section labels ("Places · 8", "Highlights") */
+  --fs-13: 13px;   /* meta lines, counts, small buttons */
+  --fs-14: 14px;   /* nav, buttons, list name (desktop 14.5) */
+  --fs-15: 15px;   /* chat text, address, pane headers */
+  --fs-16: 16px;   /* phone list names, phone body */
+  --fs-17: 17px;   /* detail summary (desktop 17–18) */
+  --fs-18: 18px;   /* popup title */
+  --fs-30: 30px;   /* phone large title */
+  --fs-34: 34px;   /* detail title (tool) */
+  --fs-40: 40px;   /* detail title (place) */
+  --lh-tight: 1.1;
+  --lh-body: 1.55;
+  --tracking-title: -0.03em;
+  --tracking-ui: -0.02em;
+
+  /* Spacing (4px base) */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px; --sp-5: 20px;
+  --sp-6: 24px; --sp-7: 28px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px; --sp-14: 56px; --sp-16: 64px;
+
+  /* Radius */
+  --r-chip: 6px;   /* timestamp chip */
+  --r-sm: 8px;     /* nav items, small buttons, thumbs 40–44 */
+  --r-md: 10px;    /* buttons, list rows, thumbs 52 */
+  --r-lg: 12px;    /* cards, composer, phone buttons */
+  --r-xl: 14px;    /* hero photo, minimap, popup */
+  --r-2xl: 16px;   /* phone hero photo, chat bubble */
+  --r-round: 999px;
+
+  /* Shadows */
+  --ring:        0 0 0 1px rgba(29, 28, 26, .08);
+  --shadow-sm:   0 0 0 1px rgba(29, 28, 26, .08), 0 1px 2px rgba(29, 28, 26, .04);
+  --shadow-pop:  0 0 0 1px rgba(29, 28, 26, .06), 0 16px 40px rgba(29, 28, 26, .18);
+  --shadow-pin:  0 0 0 3px #FFFFFF, 0 2px 8px rgba(29, 28, 26, .25);
+  --inset-photo: inset 0 0 0 1px rgba(0, 0, 0, .06);
+
+  /* Layout */
+  --sidebar-w: 244px;
+  --list-w: 430px;
+  --aside-w: 420px;      /* Ask: "In this answer" pane */
+  --reading-max: 660px;
+  --tabbar-h: 84px;
+  --touch: 44px;
+
+  /* Motion: calm and physical. Only transform and opacity are animated.
+     --ease-out decelerates like a sheet settling; --ease-spring overshoots a few percent. */
+  --dur-press: 90ms;     /* finger down */
+  --dur-fast: 150ms;     /* fades, small pops, leaving */
+  --dur-base: 220ms;     /* entering, settling after release */
+  --dur-slow: 320ms;     /* sheets, page changes */
+  --ease-out: cubic-bezier(.32, .72, 0, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(.34, 1.45, .64, 1);
+  --shift-sm: 6px;       /* small entrance offset */
+  --shift-md: 10px;      /* pane change offset */
+  --press-scale: .97;
+  --pop-scale: .96;      /* popovers and cards grow from this */
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-press: 1ms; --dur-fast: 80ms; --dur-base: 80ms; --dur-slow: 80ms; --shift-sm: 0px; --shift-md: 0px; --press-scale: 1; --pop-scale: 1; }
+}
+
+/* Dark: explicit choice via <html data-theme="dark">, or system preference unless the user pinned light */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+    --bg:            #191816;
+    --bg-sidebar:    #141312;
+    --bg-raised:     #24231F;
+    --bg-map:        #22211E;
+    --fill-subtle:   rgba(242, 239, 232, .05);
+    --fill-hover:    rgba(242, 239, 232, .06);
+    --fill-selected: rgba(242, 239, 232, .09);
+    --fill-bubble:   rgba(242, 239, 232, .08);
+    --ink:           #F2EFE8;
+    --ink-2:         #DDD9D0;
+    --ink-3:         #C4BFB5;
+    --muted:         #A39E94;
+    --faint:         #8A857C;
+    --faint-2:       #79746B;
+    --on-ink:        #191816;
+    --line:          rgba(242, 239, 232, .08);
+    --line-strong:   rgba(242, 239, 232, .14);
+    --type-place:    oklch(0.74 0.11 50);
+    --type-tool:     oklch(0.74 0.11 250);
+    --type-idea:     oklch(0.74 0.11 305);
+    --type-recipe:   oklch(0.74 0.11 145);
+    --tile-place-bg: oklch(0.28 0.03 50);   --tile-place-fg: oklch(0.80 0.09 50);
+    --tile-tool-bg:  oklch(0.28 0.03 250);  --tile-tool-fg:  oklch(0.80 0.09 250);
+    --tile-idea-bg:  oklch(0.28 0.03 305);  --tile-idea-fg:  oklch(0.80 0.09 305);
+    --tile-recipe-bg:oklch(0.28 0.03 145);  --tile-recipe-fg:oklch(0.80 0.09 145);
+    --avatar-bg:     oklch(0.36 0.05 50);   --avatar-fg:     oklch(0.88 0.06 50);
+    --focus:         oklch(0.78 0.12 45);
+    --ring:        0 0 0 1px rgba(242, 239, 232, .08);
+    --shadow-sm:   0 0 0 1px rgba(242, 239, 232, .08);
+    --shadow-pop:  0 0 0 1px rgba(242, 239, 232, .08), 0 16px 40px rgba(0, 0, 0, .5);
+    --shadow-pin:  0 0 0 3px #191816, 0 2px 8px rgba(0, 0, 0, .5);
+    --inset-photo: inset 0 0 0 1px rgba(255, 255, 255, .06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:            #191816;
+    --bg-sidebar:    #141312;
+    --bg-raised:     #24231F;
+    --bg-map:        #22211E;
+    --fill-subtle:   rgba(242, 239, 232, .05);
+    --fill-hover:    rgba(242, 239, 232, .06);
+    --fill-selected: rgba(242, 239, 232, .09);
+    --fill-bubble:   rgba(242, 239, 232, .08);
+    --ink:           #F2EFE8;
+    --ink-2:         #DDD9D0;
+    --ink-3:         #C4BFB5;
+    --muted:         #A39E94;
+    --faint:         #8A857C;
+    --faint-2:       #79746B;
+    --on-ink:        #191816;
+    --line:          rgba(242, 239, 232, .08);
+    --line-strong:   rgba(242, 239, 232, .14);
+    --type-place:    oklch(0.74 0.11 50);
+    --type-tool:     oklch(0.74 0.11 250);
+    --type-idea:     oklch(0.74 0.11 305);
+    --type-recipe:   oklch(0.74 0.11 145);
+    --tile-place-bg: oklch(0.28 0.03 50);   --tile-place-fg: oklch(0.80 0.09 50);
+    --tile-tool-bg:  oklch(0.28 0.03 250);  --tile-tool-fg:  oklch(0.80 0.09 250);
+    --tile-idea-bg:  oklch(0.28 0.03 305);  --tile-idea-fg:  oklch(0.80 0.09 305);
+    --tile-recipe-bg:oklch(0.28 0.03 145);  --tile-recipe-fg:oklch(0.80 0.09 145);
+    --avatar-bg:     oklch(0.36 0.05 50);   --avatar-fg:     oklch(0.88 0.06 50);
+    --focus:         oklch(0.78 0.12 45);
+    --ring:        0 0 0 1px rgba(242, 239, 232, .08);
+    --shadow-sm:   0 0 0 1px rgba(242, 239, 232, .08);
+    --shadow-pop:  0 0 0 1px rgba(242, 239, 232, .08), 0 16px 40px rgba(0, 0, 0, .5);
+    --shadow-pin:  0 0 0 3px #191816, 0 2px 8px rgba(0, 0, 0, .5);
+    --inset-photo: inset 0 0 0 1px rgba(255, 255, 255, .06);
+  }
+}
+:root[data-theme="light"] { color-scheme: light; }
+
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Reduced motion: nothing moves (the shift/scale tokens above are zeroed); fades last a blink. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 80ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, entry_row, render_pager %}
+{% block title %}{{ c.name }} - reeldex{% endblock %}
+{% block view %}collections{% endblock %}
+{% block reading %}
+<section class="coll-page">
+  <a class="back" href="/collections">{{ icon('back') }}{{ _("Collections") }}</a>
+  <h1>{{ c.name }}</h1>
+  <p class="muted">{{ ngettext('%(n)s entry', '%(n)s entries', c.n) }}</p>
+  {% if error == 'taken' %}<p class="coll-error" role="alert">{{ _("You already have a collection with that name.") }}</p>
+  {% elif error == 'invalid' %}<p class="coll-error" role="alert">{{ _("Give the collection a name.") }}</p>{% endif %}
+  <details class="coll-edit">
+    <summary>{{ _("Rename or delete") }}</summary>
+    <form method="post" action="/collections/{{ c.id }}/rename">
+      <input type="text" name="name" value="{{ c.name }}" maxlength="{{ name_max }}" required aria-label="{{ _('Collection name') }}">
+      <button type="submit" class="btn">{{ _("Rename") }}</button>
+    </form>
+    <form method="post" action="/collections/{{ c.id }}/delete">
+      <button type="submit" class="btn">{{ _("Delete collection") }}</button>
+      <span class="faint">{{ _("The entries stay; only the list is deleted.") }}</span>
+    </form>
+  </details>
+  {% if rows %}
+  <div class="coll-list">
+    {% for e in rows %}{{ entry_row(e) }}{% endfor %}
+  </div>
+  {{ render_pager(pager) }}
+  {% else %}<p class="muted">{{ _("Nothing in this collection yet. Open an entry and add it from there.") }}</p>{% endif %}
+</section>
+{% endblock %}

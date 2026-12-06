@@ -1,0 +1,235 @@
+# Pinned tool versions (house template, adapted to reeldex).
+#
+# House rule: every downloaded binary is pinned to a version and verified with
+# sha256sum -c. A bump therefore has to change the version AND the checksum in
+# one commit, or the download breaks. Each pipeline below does that: sources
+# for the version and for the checksum of exactly that version, and targets
+# that rewrite both lines, so one PR carries both.
+#
+# To adapt (copy a document, change four things):
+#   * the gittag url: the project's upstream git repository. gittag reads tags
+#     with git, so no API token and no rate limit.
+#   * versionfilter: semver, or a regex when tags are not semver.
+#   * the checksum source: a command that prints ONLY the sha256 of the asset
+#     for the pinned platform. Most projects publish a checksums file next to
+#     the release. When none is published, download the asset in the command
+#     and hash it: curl -fsSL URL | sha256sum | cut -d' ' -f1
+#   * the target file and the patterns (the NAME=value or NAME: "value" lines).
+# A checksum taken from the same release origin proves the download is intact,
+# not that the release is honest; the pull request is where a human looks.
+---
+name: 'updatecli tool'
+pipelineid: reeldex-tool-updatecli
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump updatecli tool'
+{{- end }}
+sources:
+  version:
+    name: 'newest updatecli release'
+    kind: gittag
+    spec:
+      url: https://github.com/updatecli/updatecli.git
+      versionfilter:
+        kind: semver
+    transformers:
+      - trimprefix: v
+  sha256:
+    name: 'checksum of the linux amd64 tarball'
+    kind: shell
+    dependson: ['version']
+    spec:
+      command: >-
+        curl -fsSL "https://github.com/updatecli/updatecli/releases/download/v{{ source "version" }}/checksums.txt"
+        | awk '$2=="updatecli_Linux_x86_64.tar.gz" {print $1}'
+targets:
+  workflow-version:
+    name: 'updatecli {{ source "version" }}'
+    kind: file
+    sourceid: version
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: .forgejo/workflows/updatecli.yml
+      matchpattern: 'UPDATECLI_VERSION: "[0-9.]+"'
+      replacepattern: 'UPDATECLI_VERSION: "{{ source "version" }}"'
+  workflow-sha256:
+    name: 'updatecli {{ source "version" }} sha256'
+    kind: file
+    sourceid: sha256
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: .forgejo/workflows/updatecli.yml
+      matchpattern: 'UPDATECLI_SHA256: "[0-9a-f]{64}"'
+      replacepattern: 'UPDATECLI_SHA256: "{{ source "sha256" }}"'
+---
+name: 'go-pmtiles tool'
+pipelineid: reeldex-tool-go-pmtiles
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump go-pmtiles tool'
+{{- end }}
+# The release publishes no checksums file, so the checksum source downloads the
+# tarball (a few MB) and hashes it.
+sources:
+  version:
+    name: 'newest go-pmtiles release'
+    kind: gittag
+    spec:
+      url: https://github.com/protomaps/go-pmtiles.git
+      versionfilter:
+        kind: semver
+    transformers:
+      - trimprefix: v
+  sha256:
+    name: 'checksum of the linux amd64 tarball'
+    kind: shell
+    dependson: ['version']
+    spec:
+      command: >-
+        curl -fsSL "https://github.com/protomaps/go-pmtiles/releases/download/v{{ source "version" }}/go-pmtiles_{{ source "version" }}_Linux_x86_64.tar.gz"
+        | sha256sum | cut -d' ' -f1
+targets:
+  script-version:
+    name: 'go-pmtiles {{ source "version" }}'
+    kind: file
+    sourceid: version
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: scripts/fetch_tiles.sh
+      matchpattern: 'PM_VERSION=[0-9.]+'
+      replacepattern: 'PM_VERSION={{ source "version" }}'
+  script-sha256:
+    name: 'go-pmtiles {{ source "version" }} sha256'
+    kind: file
+    sourceid: sha256
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: scripts/fetch_tiles.sh
+      matchpattern: 'PM_SHA256=[0-9a-f]{64}'
+      replacepattern: 'PM_SHA256={{ source "sha256" }}'
+---
+name: 'whisper.cpp pin'
+pipelineid: reeldex-whisper-cpp
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump whisper.cpp'
+{{- end }}
+# services/asr/Dockerfile clones whisper.cpp at a tag and checks that the tag
+# resolves to a pinned commit. The tag and the commit move together; the commit
+# is the peeled tag object (refs/tags/<tag>^{}).
+sources:
+  tag:
+    name: 'newest whisper.cpp release tag'
+    kind: gittag
+    spec:
+      url: https://github.com/ggml-org/whisper.cpp.git
+      versionfilter:
+        kind: semver
+  commit:
+    name: 'commit of that tag'
+    kind: shell
+    dependson: ['tag']
+    spec:
+      command: >-
+        git ls-remote https://github.com/ggml-org/whisper.cpp.git
+        "refs/tags/{{ source "tag" }}^{}" | cut -f1
+targets:
+  dockerfile-tag:
+    name: 'whisper.cpp {{ source "tag" }}'
+    kind: file
+    sourceid: tag
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: services/asr/Dockerfile
+      matchpattern: 'ARG WHISPER_TAG=v[0-9.]+'
+      replacepattern: 'ARG WHISPER_TAG={{ source "tag" }}'
+  dockerfile-commit:
+    name: 'whisper.cpp {{ source "tag" }} commit'
+    kind: file
+    sourceid: commit
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: services/asr/Dockerfile
+      matchpattern: 'ARG WHISPER_COMMIT=[0-9a-f]{40}'
+      replacepattern: 'ARG WHISPER_COMMIT={{ source "commit" }}'

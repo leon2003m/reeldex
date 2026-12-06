@@ -1,0 +1,56 @@
+{# The dates of an entry and the owner's editor (included by entry.html). Needs e, p, entry_dates,
+   dates_error. Plain forms: every change is a POST and a redirect back to #dates. #}
+{% macro date_fields(d, key) %}
+<div class="date-grid">
+  <div><label for="ds-{{ key }}">{{ _("From") }}</label><input id="ds-{{ key }}" name="start" type="date" required value="{{ d.starts_on.isoformat() if d else '' }}"></div>
+  <div><label for="de-{{ key }}">{{ _("To (empty: one day)") }}</label><input id="de-{{ key }}" name="end" type="date" value="{{ d.ends_on.isoformat() if d and d.ends_on != d.starts_on else '' }}"></div>
+  <div><label for="dts-{{ key }}">{{ _("Opens (optional)") }}</label><input id="dts-{{ key }}" name="start_time" type="time" value="{{ d.start_time.strftime('%H:%M') if d and d.start_time else '' }}"></div>
+  <div><label for="dte-{{ key }}">{{ _("Closes (optional)") }}</label><input id="dte-{{ key }}" name="end_time" type="time" value="{{ d.end_time.strftime('%H:%M') if d and d.end_time else '' }}"></div>
+</div>
+<label for="dl-{{ key }}">{{ _("Note (optional)") }}</label>
+<input id="dl-{{ key }}" name="label" type="text" maxlength="80" autocomplete="off" value="{{ d.label if d else '' }}">
+{% endmacro %}
+{% macro add_dates() %}
+  <details class="date-form"{% if dates_error %} open{% endif %}>
+    <summary class="loc-action">{{ _("Add dates") }}</summary>
+    <form method="post" action="/entries/{{ e.id }}/dates" class="date-fields">
+      {{ date_fields(none, 'new') }}
+      <button type="submit" class="btn primary">{{ _("Save dates") }}</button>
+    </form>
+  </details>
+{% endmacro %}
+<section class="dates-edit" id="dates">
+  <h2 class="label">{{ _("Dates") }}</h2>
+  {% if dates_error %}<p class="err-box" role="alert">{{ _("Those dates are not valid. Check that the end is not before the start.") if dates_error == 'invalid' else _("This entry already has 24 dates. Remove one to add another.") }}</p>{% endif %}
+  {% if entry_dates %}
+  <ul class="date-list">
+    {% for d in entry_dates %}
+    <li class="date-item">
+      <div class="date-main">
+        <span class="date-range">{{ d | span_text }}</span>
+        {% set tt = d | time_text %}{% if tt %}<span class="date-time">{{ tt }}</span>{% endif %}
+        {% if d.label %}<span class="date-label">{{ d.label }}</span>{% endif %}
+      </div>
+      {% if d.year_assumed %}<p class="date-note faint">{{ _("The video named no year. It was taken from the date the video was published.") }}</p>
+      {% elif d.origin == 'manual' %}<p class="date-note faint">{{ _("Set by you") }}</p>
+      {% elif d.web_url | safe_url %}<p class="date-note faint">{{ _("From the web") }}: <a href="{{ d.web_url | safe_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ (d.web_url.split('/') + ['', '', ''])[2] }}</a></p>{% endif %}
+      <div class="date-actions">
+      <details class="date-form">
+        <summary class="loc-action">{{ _("Change") }}</summary>
+        <form method="post" action="/entries/{{ e.id }}/dates/{{ d.id }}" class="date-fields">
+          {{ date_fields(d, d.id) }}
+          <button type="submit" class="btn primary">{{ _("Save dates") }}</button>
+        </form>
+        <form method="post" action="/entries/{{ e.id }}/dates/{{ d.id }}/remove" class="date-remove">
+          <button type="submit" class="loc-action loc-destructive">{{ _("Remove these dates") }}</button>
+        </form>
+      </details>
+      {% if loop.last %}{{ add_dates() }}{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="faint">{{ _("No dates yet.") }}</p>{% endif %}
+  {% if p.when %}<p class="date-when"><span class="faint">{{ _("Mentioned in the video") }}:</span> {{ p.when }}</p>{% endif %}
+  {% if not entry_dates %}{{ add_dates() }}{% endif %}
+</section>

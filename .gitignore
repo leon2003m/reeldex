@@ -1,0 +1,12 @@
+.venv/
+var/
+.env
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+secrets/
+.claude/
+
+# rust build output
+tools/*/target/

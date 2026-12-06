@@ -1,0 +1,52 @@
+# yt-dlp pin, bumped from PyPI. Separate manifest because yt-dlp breaks when
+# the sites it scrapes change, so it needs frequent updates: the workflow runs
+# this manifest daily and everything else weekly (see .forgejo/workflows/updatecli.yml).
+---
+name: 'yt-dlp pin'
+pipelineid: reeldex-yt-dlp
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump yt-dlp'
+{{- end }}
+sources:
+  yt-dlp:
+    name: 'newest yt-dlp on PyPI'
+    kind: pypi
+    spec:
+      name: yt-dlp
+targets:
+  yt-dlp:
+    name: 'yt-dlp {{ source "yt-dlp" }}'
+    kind: file
+    sourceid: yt-dlp
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+      matchpattern: 'yt-dlp==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'yt-dlp=={{ source "yt-dlp" }}'

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, avatar, voice_button, voice_msg %}
+{% block title %}{{ chat.title ~ ' - ' if chat }}{{ _("Ask") }} - reeldex{% endblock %}
+{% block view %}ask{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ static_url('vendor/maplibre-gl.css') }}">
+<link rel="stylesheet" href="{{ static_url('ask.css') }}">{% endblock %}
+{% block list %}{% endblock %}
+{% block reading %}
+<div class="ask" id="ask" data-chat="{{ chat.id if chat else '' }}" data-send-url="/ask/send"{% if running %} data-running="1" data-stream-url="/ask/{{ chat.id }}/stream"{% endif %}
+  data-s-loading="{{ _('Looking through your library…') }}"
+  data-s-busy="{{ _('The assistant is busy answering someone else. Try again in a moment.') }}"
+  data-s-error="{{ _('The assistant could not be reached.') }}"
+  data-s-timeout="{{ _('The answer took too long.') }}"
+  data-s-retry="{{ _('Try again') }}"
+  data-s-general="{{ _('Not from your library') }}"
+  data-s-confirm="{{ _('Delete this chat?') }}">
+  <section class="ask-main" aria-label="{{ _('Conversation') }}">
+    <header class="ask-head">
+      <h1 class="ask-title" id="ask-title">{{ chat.title if chat else _("New chat") }}</h1>
+      <h1 class="ask-large">{{ _("Ask") }}</h1>
+      <details class="menu ask-chats-menu"><summary>{{ _("Recent chats") }}{{ icon('chevron-down') }}</summary>
+        <div class="menu-pop" data-ask-recent>{% include "_ask_recent.html" %}</div></details>
+      {% if chat %}<form method="post" action="/ask/{{ chat.id }}/delete" data-ask-delete><button type="submit" class="ask-btn ask-btn-quiet">{{ _("Delete") }}</button></form>{% endif %}
+      <a class="ask-btn" href="/ask?new=1">{{ _("New chat") }}</a>
+      {% if user %}<button type="button" class="avatar-btn" data-acct-open="sheet" aria-haspopup="dialog" aria-controls="acct-sheet" aria-label="{{ _('Account') }}">{{ avatar(user, 'a36') }}</button>{% endif %}
+    </header>
+    <div class="ask-scroll" id="ask-scroll">
+      <div class="ask-thread" id="ask-thread" aria-live="polite">
+        {% if not thread %}
+        <div class="ask-empty" id="ask-empty"><h2>{{ _("Ask about your library") }}</h2><p>{{ _("Answers come from your saved videos and run on your own server. Anything from general knowledge is marked as such.") }}</p>
+        </div>
+        {% endif %}
+        {% for m in thread %}
+          {% if m.role == 'user' %}<div class="ask-msg user"><p>{{ m.text }}</p></div>
+          {% else %}{% set v = m.view %}{% set follow = loop.last %}{% include "_ask_message.html" %}{% endif %}
+        {% endfor %}
+        {% if running %}<div class="ask-state loading"><p class="ask-loading">{{ _("Looking through your library…") }}</p></div>{% endif %}
+        {% if retry %}<div class="ask-state error" role="alert"><p>{{ _("The assistant did not answer this one.") }}</p><button type="button" class="ask-btn" data-ask-retry>{{ _("Try again") }}</button></div>{% endif %}
+      </div>
+    </div>
+    <div class="ask-composer">
+      {{ voice_msg('ask-input') }}
+      <form class="ask-box" id="ask-form" action="/ask/send" method="post">
+        <textarea id="ask-input" name="text" rows="1" maxlength="{{ max_question }}" placeholder="{{ _('Ask about your library') }}" aria-label="{{ _('Your question') }}" autocomplete="off"></textarea>
+        {{ voice_button('ask-input') }}
+        <button type="submit" class="ask-send" id="ask-submit" aria-label="{{ _('Send') }}">{{ icon('send') }}</button>
+      </form>
+      <noscript><p class="ask-noscript">{{ _("Ask needs JavaScript.") }}</p></noscript>
+    </div>
+  </section>
+  <aside class="ask-aside" id="ask-aside" aria-label="{{ _('In this answer') }}">
+    <div class="ask-aside-body" id="ask-aside-body">{% set v = last_view %}{% include "_ask_aside.html" %}</div>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('vendor/maplibre-gl-csp.js') }}"></script>
+<script src="{{ static_url('vendor/pmtiles.js') }}"></script>
+<script src="{{ static_url('vendor/basemaps.js') }}"></script>
+<script src="{{ static_url('map.js') }}"></script>
+<script src="{{ static_url('ask.js') }}"></script>
+{% endblock %}

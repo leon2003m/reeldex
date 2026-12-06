@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ gettext(msg[0]) }} - reeldex{% endblock %}
+{% block view %}error{% endblock %}
+{% block reading %}
+<section class="empty-state error-page" data-code="{{ code }}">
+  <p class="err-code">{{ code }}</p>
+  <h1>{{ gettext(msg[0]) }}</h1>
+  <p>{{ gettext(msg[1]) }}</p>
+  {% if code != 403 %}<p><a class="btn" href="/entries">{{ _("Back to entries") }}</a></p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "macros.html" import list_head %}
+{% block title %}{{ _("Sources") }} - reeldex{% endblock %}
+{% block list %}{% include "_list_sources.html" %}{% endblock %}
+{% block scripts %}<script src="{{ static_url('progress.js') }}" defer></script>{% endblock %}
+{% block reading %}
+{% if not rows and not q and not platform and not status %}
+<section class="empty-state"><h1>{{ _("Nothing saved yet") }}</h1><p>{{ _("Send a video link to the bot and it will show up here.") }}</p></section>
+{% elif not rows %}
+<section class="empty-state"><h1>{{ _("No sources match") }}</h1><p>{{ _("Nothing for this filter. Try another platform or a different name.") }}</p></section>
+{% else %}
+<section class="idle"><p>{{ _("Select a source to read it here.") }}</p></section>
+{% endif %}
+{% endblock %}

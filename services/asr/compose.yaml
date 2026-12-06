@@ -1,0 +1,38 @@
+# Local run (Vulkan / AMD). Bound to loopback only: the service has no auth of its own.
+#   docker compose -f services/asr/compose.yaml -p reeldex-asr up -d --build
+# Behind a reverse proxy, add -f services/asr/compose.proxy.yaml (see that file). If the running
+# container uses the proxy, always recreate it with both files, or the proxy route breaks.
+# Models (read-only mount) must contain ggml-large-v3-turbo-q5_0.bin and ggml-silero-v5.1.2.bin.
+services:
+  asr:
+    build:
+      context: .
+    image: reeldex-asr:vulkan
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ASR_PORT:-18090}:9000"
+    volumes:
+      - ${ASR_MODELS_DIR:?set ASR_MODELS_DIR in services/asr/.env (directory with the whisper model)}:/models:ro
+    devices:
+      # AMD render node of the RX 6800; adjust to your GPU (see README)
+      - source: ${ASR_RENDER_NODE:-/dev/dri/by-path/pci-0000:03:00.0-render}
+        target: /dev/dri/renderD128
+        permissions: rwm
+    group_add:
+      - "${RENDER_GID:-988}"
+      - "${VIDEO_GID:-984}"
+    environment:
+      ASR_WHISPER_THREADS: "4"
+      ASR_MAX_UPLOAD_MB: "512"
+      ASR_JOB_TIMEOUT_S: "1800"
+      # the multipart parser spools uploads > 1 MB to $TMPDIR: keep that on the 2g tmpfs, the
+      # 64m /tmp rejected long audio with "error parsing the body"
+      TMPDIR: /tmp/reeldex-asr
+    read_only: true
+    tmpfs:
+      - /tmp/reeldex-asr:size=2g,uid=10001,mode=0700
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    pids_limit: 256

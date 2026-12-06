@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "macros.html" import list_head %}
+{% set heading = (type | type_label(true)) if type else _('Entries') %}
+{% block title %}{{ heading }} - reeldex{% endblock %}
+{% block list %}{% include "_list_entries.html" %}{% endblock %}
+{% block scripts %}<script src="{{ static_url('progress.js') }}" defer></script>{% endblock %}
+{% block reading %}
+{% if not rows and not q and not category %}
+{% set empty_h = {'place': _('No places yet'), 'tool': _('No tools yet'), 'idea': _('No ideas yet'), 'recipe': _('No recipes yet')} %}
+{% set empty_p = {'place': _('Send a video to the bot and its place will show up here.'), 'tool': _('Send a video to the bot and its tool will show up here.'), 'idea': _('Send a video to the bot and its idea will show up here.'), 'recipe': _('Send a cooking video to the bot and its recipe will show up here.')} %}
+<section class="empty-state">
+  {% if type in empty_h %}<h1>{{ empty_h[type] }}</h1>
+  <p>{{ empty_p[type] }}</p>
+  {% else %}<h1>{{ _("No entries yet") }}</h1><p>{{ _("Send a video to the bot and what it finds will show up here.") }}</p>{% endif %}
+</section>
+{% elif not rows %}
+<section class="empty-state"><h1>{{ _("No entries match") }}</h1><p>{{ _("Nothing for “%(q)s”. Try a name, a kind or a street.", q=q or category) }}</p></section>
+{% else %}
+<section class="idle"><p>{{ _("Select an entry to read it here.") }}</p></section>
+{% endif %}
+{% endblock %}

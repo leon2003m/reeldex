@@ -1,0 +1,5 @@
+{% from "macros.html" import source_row, render_pager %}
+{% set rowqs = qurl('', platform=platform, status=status, sort=sort) %}
+{% for s in rows %}{{ source_row(s, selected, rowqs) }}{% endfor %}
+{% if not rows and (q or platform or status) %}<p class="list-empty">{% if q %}{{ _("No sources match “%(q)s”.", q=q) }}{% else %}{{ _("No sources match.") }}{% endif %}</p>{% endif %}
+{{ render_pager(pager) }}

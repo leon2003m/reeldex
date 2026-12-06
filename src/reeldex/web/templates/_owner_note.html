@@ -1,0 +1,18 @@
+{% from "macros.html" import voice_button, voice_msg %}{# The owner's own typed note, edited in place (a native <details>, so it works without JS).
+   Needs note_action, note_label ('' = no heading), my_note, note_max. #}
+<section class="owner-note" id="note">
+  {% if note_label %}<h2 class="label">{{ note_label }}</h2>{% endif %}
+  {% if my_note %}<blockquote class="note"><p class="pre">{{ my_note }}</p></blockquote>{% endif %}
+  <details class="note-edit">
+    <summary class="note-link">{{ _("Edit note") if my_note else _("Add a note") }}</summary>
+    <form method="post" action="{{ note_action }}" class="note-form">
+      <textarea id="note-body" name="body" aria-label="{{ _('Your note') }}" rows="5" maxlength="{{ note_max }}" data-note-body>{{ my_note }}</textarea>
+      <div class="note-actions">
+        <button type="submit" class="btn primary">{{ _("Save note") }}</button>
+        {{ voice_button('note-body') }}
+        <span class="faint">{{ _("Empty text removes the note.") }}</span>
+      </div>
+      {{ voice_msg('note-body') }}
+    </form>
+  </details>
+</section>

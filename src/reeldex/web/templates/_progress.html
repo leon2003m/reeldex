@@ -1,0 +1,16 @@
+{# Processing card on the Sources and Entries lists; /progress serves the same markup for the poll.
+   Not rendered at all when nothing is unfinished. progress.js swaps it and refreshes the list at the end. #}
+{% if progress is defined and progress and progress.open %}{% set p = progress %}
+<section class="progress" data-progress data-url="/progress" data-open="{{ p.open }}" data-done="{{ p.done }}" aria-label="{{ _('Processing') }}">
+  <p class="pg-count">{{ ngettext('%(n)s of %(total)s video done', '%(n)s of %(total)s videos done', p.total, n=p.done, total=p.total) }}</p>
+  <progress class="pg-bar" max="{{ p.total }}" value="{{ p.done }}" aria-label="{{ _('Processing') }}"></progress>
+  {% if p.running %}<ul class="pg-run">
+    {% for r in p.running %}<li><span class="pg-stage">{{ _(r.stage) }}</span> <a class="pg-title" href="/sources/{{ r.id }}">{{ r.title or _('Untitled video') }}</a> <span class="pg-since">{{ r.since }}</span></li>{% endfor %}
+  </ul>{% endif %}
+  {% if p.model %}<p class="pg-note pg-wait">{{ ngettext('%(n)s video waits for the language model, which is not reachable right now', '%(n)s videos wait for the language model, which is not reachable right now', p.model) }}</p>{% endif %}
+  {% if p.waiting or p.failed %}<p class="pg-note">
+    {% if p.waiting %}<span>{{ ngettext('%(n)s waiting', '%(n)s waiting', p.waiting) }}</span>{% endif %}
+    {% if p.failed %}<a class="pg-failed" href="/?status=failed">{{ ngettext('%(n)s failed for good', '%(n)s failed for good', p.failed) }}</a>{% endif %}
+  </p>{% endif %}
+</section>
+{% endif %}

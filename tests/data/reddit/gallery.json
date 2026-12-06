@@ -1,0 +1,82 @@
+[
+ {
+  "kind": "Listing",
+  "data": {
+   "children": [
+    {
+     "kind": "t3",
+     "data": {
+      "id": "abc123",
+      "title": "Best ramen in Munich?",
+      "author": "noodlefan",
+      "subreddit": "munich",
+      "selftext": "",
+      "is_self": false,
+      "url": "https://www.reddit.com/gallery/abc123",
+      "score": 321,
+      "created_utc": 1731000000,
+      "permalink": "/r/munich/comments/abc123/best_ramen/",
+      "is_video": false,
+      "is_gallery": true,
+      "gallery_data": {
+       "items": [
+        {
+         "media_id": "m2",
+         "id": 2
+        },
+        {
+         "media_id": "m1",
+         "id": 1
+        }
+       ]
+      },
+      "media_metadata": {
+       "m1": {
+        "status": "valid",
+        "e": "Image",
+        "m": "image/jpg",
+        "s": {
+         "u": "https://preview.redd.it/one.jpg?width=1080&s=abc",
+         "x": 1080,
+         "y": 800
+        }
+       },
+       "m2": {
+        "status": "valid",
+        "e": "Image",
+        "m": "image/png",
+        "s": {
+         "u": "https://preview.redd.it/two.png?width=1080&s=def",
+         "x": 1080,
+         "y": 700
+        }
+       },
+       "m3": {
+        "status": "failed"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "kind": "Listing",
+  "data": {
+   "children": [
+    {
+     "kind": "more",
+     "data": {
+      "count": 12,
+      "children": [
+       "zz1",
+       "zz2"
+      ],
+      "id": "_",
+      "depth": 1
+     }
+    }
+   ]
+  }
+ }
+]

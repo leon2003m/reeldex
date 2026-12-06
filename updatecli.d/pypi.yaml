@@ -1,0 +1,335 @@
+# Exact (==) Python dependency pins, bumped from PyPI (house template, adapted).
+#
+# One pipeline, one pull request for all pins except yt-dlp (its own manifest,
+# yt-dlp.yaml, because it needs a daily run). Ranged dependencies (>=, <, no
+# version) are left alone on purpose: they are not pins.
+#
+# Pins live in more than one file (pyproject.toml, deploy/web/Dockerfile,
+# services/asr/*): every file that carries a pin is listed in its target, so
+# they move together. The services/asr pins can differ from the main package
+# (fastapi 0.162.1 there, 0.162.2 here); after a bump they converge.
+#
+# The pypi source returns the newest release on PyPI. CI (ruff + pytest) runs
+# on the pull request; a release that needs a newer Python or breaks the tests
+# simply fails there and is not merged.
+#
+# To adapt: one source + one target per package. The target pattern is
+# '<name>==<version>' (no quotes, so it matches in TOML, requirements files and
+# Dockerfile RUN lines alike).
+---
+name: 'python dependency pins'
+pipelineid: reeldex-pypi
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump Python dependencies'
+{{- end }}
+sources:
+  httpx:
+    name: 'newest httpx on PyPI'
+    kind: pypi
+    spec:
+      name: httpx
+  onnxruntime:
+    name: 'newest onnxruntime on PyPI'
+    kind: pypi
+    spec:
+      name: onnxruntime
+  rapidocr:
+    name: 'newest rapidocr on PyPI'
+    kind: pypi
+    spec:
+      name: rapidocr
+  trafilatura:
+    name: 'newest trafilatura on PyPI'
+    kind: pypi
+    spec:
+      name: trafilatura
+  matrix-nio:
+    name: 'newest matrix-nio on PyPI'
+    kind: pypi
+    spec:
+      name: matrix-nio
+  fastapi:
+    name: 'newest fastapi on PyPI'
+    kind: pypi
+    spec:
+      name: fastapi
+  uvicorn:
+    name: 'newest uvicorn on PyPI'
+    kind: pypi
+    spec:
+      name: uvicorn
+  jinja2:
+    name: 'newest jinja2 on PyPI'
+    kind: pypi
+    spec:
+      name: jinja2
+  respx:
+    name: 'newest respx on PyPI'
+    kind: pypi
+    spec:
+      name: respx
+  pillow:
+    name: 'newest pillow on PyPI'
+    kind: pypi
+    spec:
+      name: pillow
+  python-multipart:
+    name: 'newest python-multipart on PyPI'
+    kind: pypi
+    spec:
+      name: python-multipart
+  numpy:
+    name: 'newest numpy on PyPI'
+    kind: pypi
+    spec:
+      name: numpy
+  sherpa-onnx:
+    name: 'newest sherpa-onnx on PyPI'
+    kind: pypi
+    spec:
+      name: sherpa-onnx
+  sherpa-onnx-sdist-sha256:
+    name: 'sha256 of the sherpa-onnx sdist'
+    kind: shell
+    dependson: ['sherpa-onnx']
+    spec:
+      # services/asr/Dockerfile builds sherpa-onnx from its sdist (no musl wheel exists)
+      # and checks this digest.
+      # Plain sh + curl + sha256sum: the updatecli job container has no Python.
+      command: >-
+        sh -c 'curl -fsSL "https://files.pythonhosted.org/packages/source/s/sherpa-onnx/sherpa_onnx-{{ source "sherpa-onnx" }}.tar.gz"
+        | sha256sum | cut -d" " -f1'
+  pytest:
+    name: 'newest pytest on PyPI'
+    kind: pypi
+    spec:
+      name: pytest
+targets:
+  httpx:
+    name: 'httpx {{ source "httpx" }}'
+    kind: file
+    sourceid: httpx
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+        - deploy/web/Dockerfile
+        - services/asr/pyproject.toml
+        - services/asr/requirements.txt
+      matchpattern: 'httpx==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'httpx=={{ source "httpx" }}'
+  onnxruntime:
+    name: 'onnxruntime {{ source "onnxruntime" }}'
+    kind: file
+    sourceid: onnxruntime
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+      matchpattern: 'onnxruntime==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'onnxruntime=={{ source "onnxruntime" }}'
+  rapidocr:
+    name: 'rapidocr {{ source "rapidocr" }}'
+    kind: file
+    sourceid: rapidocr
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+      matchpattern: 'rapidocr==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'rapidocr=={{ source "rapidocr" }}'
+  trafilatura:
+    name: 'trafilatura {{ source "trafilatura" }}'
+    kind: file
+    sourceid: trafilatura
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+      matchpattern: 'trafilatura==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'trafilatura=={{ source "trafilatura" }}'
+  matrix-nio:
+    name: 'matrix-nio {{ source "matrix-nio" }}'
+    kind: file
+    sourceid: matrix-nio
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+      matchpattern: 'matrix-nio\[e2e\]==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'matrix-nio[e2e]=={{ source "matrix-nio" }}'
+  fastapi:
+    name: 'fastapi {{ source "fastapi" }}'
+    kind: file
+    sourceid: fastapi
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+        - deploy/web/Dockerfile
+        - services/asr/pyproject.toml
+        - services/asr/requirements.txt
+      matchpattern: 'fastapi==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'fastapi=={{ source "fastapi" }}'
+  uvicorn:
+    name: 'uvicorn {{ source "uvicorn" }}'
+    kind: file
+    sourceid: uvicorn
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+        - deploy/web/Dockerfile
+        - services/asr/pyproject.toml
+        - services/asr/requirements.txt
+      matchpattern: 'uvicorn==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'uvicorn=={{ source "uvicorn" }}'
+  jinja2:
+    name: 'jinja2 {{ source "jinja2" }}'
+    kind: file
+    sourceid: jinja2
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+        - deploy/web/Dockerfile
+      matchpattern: 'jinja2==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'jinja2=={{ source "jinja2" }}'
+  respx:
+    name: 'respx {{ source "respx" }}'
+    kind: file
+    sourceid: respx
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+      matchpattern: 'respx==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'respx=={{ source "respx" }}'
+  pillow:
+    name: 'pillow {{ source "pillow" }}'
+    kind: file
+    sourceid: pillow
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+      matchpattern: 'pillow==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'pillow=={{ source "pillow" }}'
+  python-multipart:
+    name: 'python-multipart {{ source "python-multipart" }}'
+    kind: file
+    sourceid: python-multipart
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - services/asr/pyproject.toml
+        - services/asr/requirements.txt
+      matchpattern: 'python-multipart==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'python-multipart=={{ source "python-multipart" }}'
+  numpy:
+    name: 'numpy {{ source "numpy" }}'
+    kind: file
+    sourceid: numpy
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - services/asr/pyproject.toml
+        - services/asr/requirements.txt
+      matchpattern: 'numpy==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'numpy=={{ source "numpy" }}'
+  sherpa-onnx:
+    name: 'sherpa-onnx {{ source "sherpa-onnx" }}'
+    kind: file
+    sourceid: sherpa-onnx
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - services/asr/pyproject.toml
+        - services/asr/requirements.txt
+      matchpattern: 'sherpa-onnx==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'sherpa-onnx=={{ source "sherpa-onnx" }}'
+  sherpa-onnx-dockerfile-version:
+    name: 'sherpa-onnx {{ source "sherpa-onnx" }} (Dockerfile build arg)'
+    kind: file
+    sourceid: sherpa-onnx
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: services/asr/Dockerfile
+      matchpattern: 'ARG SHERPA_VERSION=[0-9][0-9A-Za-z.]*'
+      replacepattern: 'ARG SHERPA_VERSION={{ source "sherpa-onnx" }}'
+  sherpa-onnx-dockerfile-sha256:
+    name: 'sherpa-onnx {{ source "sherpa-onnx" }} sdist sha256'
+    kind: file
+    sourceid: sherpa-onnx-sdist-sha256
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: services/asr/Dockerfile
+      matchpattern: 'ARG SHERPA_SHA256=[0-9a-f]{64}'
+      replacepattern: 'ARG SHERPA_SHA256={{ source "sherpa-onnx-sdist-sha256" }}'
+  pytest:
+    name: 'pytest {{ source "pytest" }}'
+    kind: file
+    sourceid: pytest
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - services/asr/pyproject.toml
+        - services/asr/requirements-dev.txt
+      matchpattern: 'pytest==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'pytest=={{ source "pytest" }}'

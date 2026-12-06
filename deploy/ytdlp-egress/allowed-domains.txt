@@ -1,0 +1,42 @@
+# yt-dlp egress allowlist: one domain per line. A leading dot matches the domain and all its
+# subdomains. Anything not listed is refused by the ytdlp-egress proxy. Keep it to the platforms
+# reeldex supports (src/reeldex/urls.py) and their media CDNs; see deploy/prod/README.md.
+
+# YouTube
+.youtube.com
+.youtube-nocookie.com
+.youtu.be
+.googlevideo.com
+.ytimg.com
+.ggpht.com
+.googleusercontent.com
+# YouTube clients/extractors call these (player JS, PO tokens, API)
+.googleapis.com
+.gstatic.com
+# SponsorBlock (REELDEX_SPONSORBLOCK_URL) is fetched by the worker itself, not by yt-dlp
+
+# TikTok
+.tiktok.com
+.tiktokv.com
+.tiktokcdn.com
+.tiktokcdn-us.com
+.tiktokcdn-eu.com
+.ttwstatic.com
+.byteoversea.com
+.ibytedtos.com
+.ibyteimg.com
+.muscdn.com
+
+# Instagram / Facebook
+.instagram.com
+.cdninstagram.com
+.fbcdn.net
+.facebook.com
+.fb.com
+.fb.watch
+
+# Reddit
+.reddit.com
+.redd.it
+.redditmedia.com
+.redditstatic.com

@@ -1,0 +1,15 @@
+name: reeldex-matrix
+services:
+  homeserver:
+    image: ghcr.io/matrix-construct/tuwunel:v1.9.4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18008:8008"
+      # Loopback only. To test from a phone on your LAN, add a line such as
+      # "<your-lan-ip>:18008:8008" (dev-only homeserver; do not expose it publicly).
+    environment:
+      TUWUNEL_CONFIG: /etc/tuwunel/tuwunel.toml
+    volumes:
+      - ./data:/var/lib/tuwunel
+      - ./tuwunel.toml:/etc/tuwunel/tuwunel.toml:ro
+      - ./secrets/reg_token:/etc/tuwunel/reg_token:ro

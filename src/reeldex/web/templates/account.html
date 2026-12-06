@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, copy_button %}
+{% block title %}{{ _("Account settings") }} - reeldex{% endblock %}
+{% block view %}account{% endblock %}
+{% block reading %}
+<section class="account-page">
+  <a class="back" href="/">{{ icon('back') }}{{ _("Sources") }}</a>
+  <h1>{{ _("Account settings") }}</h1>
+  <p class="acct-who">{{ _("Signed in as %(user)s", user=user) }}</p>
+
+  <p class="acct-src"><a href="/source">{{ _("Source code (AGPL-3.0)") }}</a></p>
+
+  {% if calendar %}
+  <div class="cal-card" id="calendar">
+    <h2>{{ _("Calendar") }}</h2>
+    <p>{{ _("Your dated entries as a private calendar in your phone or calendar app. Only you can see it, and the app can only read it.") }}</p>
+    {% if calendar.login %}
+    <p>{{ _("Add a CalDAV account in your calendar app with these details.") }}</p>
+    <dl class="cal-login">
+      <dt>{{ _("Server") }}</dt><dd><code>{{ calendar.url }}</code>{{ copy_button(calendar.url, _("Copy server"), "btn cal-copy") }}</dd>
+      <dt>{{ _("Username") }}</dt><dd><code>{{ calendar.login.username }}</code>{{ copy_button(calendar.login.username, _("Copy username"), "btn cal-copy") }}</dd>
+      {% if calendar.token %}<dt>{{ _("Token") }}</dt><dd><code>{{ calendar.token }}</code>{{ copy_button(calendar.token, _("Copy token"), "btn cal-copy") }}</dd>{% endif %}
+    </dl>
+    {% if calendar.token %}<p class="cal-once" role="status">{{ _("Save this token now. It is shown only once.") }}</p>
+    {% else %}<p>{{ _("The token is shown only once. If you no longer have it, make a new one.") }}</p>{% endif %}
+    <form method="post" action="/account/calendar" class="cal-actions">
+      <button type="submit" name="action" value="rotate" class="btn">{{ _("Make a new token") }}</button>
+      <button type="submit" name="action" value="remove" class="btn">{{ _("Remove calendar access") }}</button>
+    </form>
+    <p class="cal-hint">{{ _("A new token replaces the old one, so apps using the old one stop updating.") }}</p>
+    {% else %}
+    <form method="post" action="/account/calendar" class="cal-actions">
+      <button type="submit" name="action" value="create" class="btn">{{ _("Set up calendar access") }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="danger-zone" id="delete">
+    <h2>{{ _("Delete my account") }}</h2>
+    <p>{{ _("This permanently deletes everything you saved in reeldex: your sources, entries, notes, chats, photo and the files behind them. It cannot be undone.") }}</p>
+    <p>{{ _("It does not delete your login account. If you sign in again, you start with a new, empty reeldex account.") }}</p>
+    {% if delete_error %}<p class="err-box" role="alert">{{ _("That was not the right word. Nothing was deleted.") }}</p>{% endif %}
+    <form method="post" action="/account/delete" autocomplete="off">
+      <label for="delete-confirm">{{ _("To confirm, type the word %(word)s below.", word=delete_word) }}</label>
+      <input id="delete-confirm" name="confirm" type="text" class="confirm-input" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      <button type="submit" class="btn danger">{{ icon('trash') }}{{ _("Delete my account") }}</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

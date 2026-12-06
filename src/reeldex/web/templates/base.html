@@ -1,0 +1,188 @@
+{% from "macros.html" import icon, avatar, appearance %}
+{% from "_voice_msgs.html" import voice_msgs with context %}
+<!doctype html>
+<html lang="{{ lang | default('en') }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>{% block title %}reeldex{% endblock %}</title>
+<link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="{{ static_url('pwa/apple-touch-icon.png') }}">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="reeldex">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#FAF9F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191816" media="(prefers-color-scheme: dark)">
+<script src="{{ static_url('theme.js') }}"></script>
+<script src="{{ static_url('boot.js') }}"></script>
+<link rel="stylesheet" href="{{ static_url('tokens.css') }}">
+<link rel="stylesheet" href="{{ static_url('app.css') }}">
+<link rel="stylesheet" href="{{ static_url('share.css') }}">
+<link rel="stylesheet" href="{{ static_url('reading.css') }}">
+{% block head %}{% endblock %}
+</head>
+{# Strings that scripts show (set from the page, so they follow the UI language). #}
+{% set js_msgs = {
+  'copied': _('Copied'),
+  'ai_link_failed': _('The AI link could not be created. Please try again.'),
+  'delete_failed': _('Nothing was deleted. Please try again.'),
+  'copy_failed': _('Could not copy. Select the text and copy it yourself.'),
+  'avatar_failed': _('The photo could not be saved. Please try again in a moment.'),
+  'lang_failed': _('The language could not be saved. Please try again.'),
+  'map_failed': _('The map could not start.'),
+  'map_needs_webgl': _('It needs WebGL (hardware acceleration in the browser).'),
+  'place': _('Place'),
+  'open_entry': _('Open entry'),
+  'open': _('Open'),
+  'google_maps': _('Google Maps'),
+  'maps': _('Maps'),
+  'close': _('Close'),
+  'back_again': _('Press back again to close'),
+  'city_only': _('City only'),
+  'one_place': ngettext('%(n)s place', '%(n)s places', 1),
+  'n_places': ngettext('%(n)s place', '%(n)s places', 2, n='{n}'),
+} %}
+{% set js_msgs = dict(js_msgs, **voice_msgs) %}
+<body class="p-{{ nav | default('') }}" data-view="{% block view %}list{% endblock %}" data-msgs='{{ js_msgs | tojson }}'>
+<a class="skip" href="#main">{{ _("Skip to content") }}</a>
+{# Hidden online. The service worker unhides it (and adds .is-saved to body) on a saved copy. #}
+<p class="saved-note" role="status" data-saved-note hidden>{{ _("You are offline. This is a saved copy and may be out of date.") }}</p>
+<div class="sq" data-sq hidden data-t-waiting="{{ _('waiting to send') }}" data-t-remove="{{ _('Remove') }}" data-t-retry="{{ _('Retry now') }}" data-t-rejected="{{ _('rejected') }}">
+  <div class="sq-panel" data-sq-panel hidden></div>
+  <button type="button" class="sq-chip" data-sq-toggle></button>
+</div>
+{% set sh = shell or {} %}
+{% set typ = type | default('') %}
+{% set tok = (acct or {}).get('avatar') %}
+{% set nav_items = [('sources', '/', _('Sources'), sh.get('sources')), ('entries', '/entries', _('Entries'), sh.get('entries')), ('collections', '/collections', _('Collections'), none), ('map', '/map', _('Map'), sh.get('places')), ('dates', '/dates', _('Dates'), none), ('ask', '/ask', _('Ask'), none)] %}
+<div class="shell">
+<aside class="sidebar">
+  <a class="wordmark" href="/" aria-label="{{ _('reeldex, home') }}">reeldex</a>
+  <a class="search-trigger" href="/search">{{ icon('search') }}<span>{{ _("Search") }}</span><kbd data-kbd>&#8984;K</kbd></a>
+  <nav class="nav" aria-label="{{ _('Main') }}">
+    {% for key, href, label, n in nav_items %}
+    <a class="nav-item" href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %}>{{ icon(key) }}<span class="lbl">{{ label }}</span>{% if n is not none %}<span class="n">{{ n }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+
+  <div class="ctx">
+  {% if nav == 'entries' and sh %}
+    <p class="ctx-label">{{ _("Types") }}</p>
+    {% for t in TYPES %}{% set n = sh.types.get(t, 0) %}
+    <a class="ctx-row{{ ' zero' if not n }}" href="/entries?type={{ t }}"{% if typ == t and not category | default('') %} aria-current="page"{% endif %}><i class="dot t-{{ t }}" aria-hidden="true"></i><span class="lbl">{{ t | type_label(true) }}</span><span class="n">{{ n }}</span></a>
+    {% if typ == t %}{% for c, cn, _loc in sh.cats.get(t, []) %}
+    <a class="ctx-row sub" href="/entries?type={{ t }}&amp;category={{ c | urlencode }}"{% if category | default('') == c %} aria-current="page"{% endif %}><span class="lbl">{{ c | category_label(t) }}</span><span class="n">{{ cn }}</span></a>
+    {% endfor %}{% endif %}
+    {% endfor %}
+  {% elif nav == 'map' and sh %}
+    <p class="ctx-label">{{ _("Categories") }}</p>
+    <a class="ctx-row" href="/map"{% if not category | default('') %} aria-current="page"{% endif %}><span class="lbl">{{ _("All places") }}</span><span class="n">{{ sh.places }}</span></a>
+    {% for c, cn, loc in sh.cats.get('place', []) %}{% if loc %}
+    <a class="ctx-row" href="/map?category={{ c | urlencode }}"{% if category | default('') == c %} aria-current="page"{% endif %}><span class="lbl">{{ c | category_label('place') }}</span><span class="n">{{ loc }}</span></a>
+    {% endif %}{% endfor %}
+    <p class="ctx-label">{{ _("On the map") }}</p>
+    <p class="legend-row"><i class="pin-key exact" aria-hidden="true"></i>{{ _("Exact address") }} &middot; {{ sh.exact }}</p>
+    <p class="legend-row"><i class="pin-key city" aria-hidden="true"></i>{{ _("No exact position") }} &middot; {{ sh.city }}</p>
+  {% elif nav == 'ask' %}
+    <p class="ctx-label">{{ _("Recent chats") }}</p>
+    <div class="ask-recent" data-ask-recent>{% include "_ask_recent.html" %}</div>
+  {% elif nav == 'sources' and sh and sh.platforms %}
+    <p class="ctx-label">{{ _("Platforms") }}</p>
+    <a class="ctx-row" href="{{ qurl('/', status=status | default('')) }}"{% if not platform | default('') %} aria-current="page"{% endif %}><span class="lbl">{{ _("All") }}</span><span class="n">{{ sh.sources }}</span></a>
+    {% for p, pn in sh.platforms %}
+    <a class="ctx-row" href="{{ qurl('/', platform=p, status=status | default('')) }}"{% if platform | default('') == p %} aria-current="page"{% endif %}><span class="lbl">{{ p | platform_label }}</span><span class="n">{{ pn }}</span></a>
+    {% endfor %}
+    {% if sh.statuses.keys() | reject('equalto', 'done') | list %}
+    <p class="ctx-label">{{ _("Status") }}</p>
+    <a class="ctx-row" href="{{ qurl('/', platform=platform | default('')) }}"{% if not status | default('') %} aria-current="page"{% endif %}><span class="lbl">{{ _("Any") }}</span></a>
+    {% for st in statuses | default([]) %}{% if sh.statuses.get(st) %}
+    <a class="ctx-row" href="{{ qurl('/', platform=platform | default(''), status=st) }}"{% if status | default('') == st %} aria-current="page"{% endif %}><span class="lbl">{{ STATUS_LABEL.get(st, _('Done')) }}</span><span class="n">{{ sh.statuses[st] }}</span></a>
+    {% endif %}{% endfor %}
+    {% endif %}
+  {% endif %}
+  </div>
+
+  {% if user %}
+  <div class="acct-wrap">
+    <div class="acct-pop" id="acct-pop" role="menu" aria-label="{{ _('Account') }}">
+      <div class="acct-head"><span class="avatar-wrap">{{ avatar(user, 'a44', tok) }}<i class="cam-badge" aria-hidden="true">{{ icon('camera') }}</i></span><div><div class="acct-name">{{ user }}</div><div class="acct-sub">{{ _("Signed in") }}</div></div></div>
+      <p class="acct-msg" role="alert" data-acct-msg hidden></p>
+      <button type="button" class="menu-item" role="menuitem" data-avatar-pick>{{ icon('camera') }}{{ _("Change photo…") }}</button>
+      <button type="button" class="menu-item" role="menuitem" data-avatar-remove{% if not tok %} hidden{% endif %}>{{ icon('trash') }}{{ _("Remove photo") }}</button>
+      <hr>
+      <div class="acct-row"><span>{{ _("Appearance") }}</span>{{ appearance() }}</div>
+      <form class="acct-row" method="post" action="/account/language" data-lang-form>
+        <label for="lang-pop">{{ _("Language") }}</label>
+        <span class="select-wrap"><select id="lang-pop" name="language">{% for code, name in LANG_NAMES.items() %}<option value="{{ code }}"{% if code == lang %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>{{ icon('chevron-down') }}</span>
+        <button type="submit" class="lang-save">{{ _("Save") }}</button>
+      </form>
+      <hr>
+      <a class="menu-item" role="menuitem" href="/account">{{ icon('camera') }}{{ _("Account settings") }}</a>
+      <a class="menu-item" role="menuitem" href="/source">{{ _("Source code (AGPL-3.0)") }}</a>
+      <a class="menu-item" role="menuitem" href="/oauth2/sign_out?rd=%2F">{{ icon('logout') }}{{ _("Log out") }}</a>
+    </div>
+    <button type="button" class="acct-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="acct-pop" data-acct-open="pop">{{ avatar(user, 'a28', tok) }}<span class="who" title="{{ _('Signed in as %(user)s', user=user) }}">{{ user }}</span>{{ icon('chevron-updown') }}</button>
+  </div>
+  {% endif %}
+</aside>
+
+<div class="panes">
+{% block list %}{% endblock %}
+<main class="reading" id="main" tabindex="-1">
+{% block reading %}{% endblock %}
+</main>
+</div>
+
+<nav class="tabbar" aria-label="{{ _('Main') }}">
+  {% for key, href, label, n in nav_items if key != 'collections' %}{# six tabs do not fit a phone: Collections is in the account sheet there #}
+  <a class="tab" href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %}>{{ icon(key) }}<span>{{ label }}</span></a>
+  {% endfor %}
+</nav>
+</div>
+
+{% if user %}
+<div class="sheet-backdrop" data-acct-close></div>
+<div class="acct-sheet" id="acct-sheet" role="dialog" aria-label="{{ _('Account') }}">
+  <div class="grabber" aria-hidden="true"></div>
+  <div class="sheet-id"><span class="avatar-wrap">{{ avatar(user, 'a72', tok) }}<i class="cam-badge big" aria-hidden="true">{{ icon('camera') }}</i></span><div class="acct-name">{{ user }}</div>
+    <button type="button" class="sheet-textbtn" data-avatar-pick>{{ _("Change photo") }}</button>
+    <button type="button" class="sheet-textbtn" data-avatar-remove{% if not tok %} hidden{% endif %}>{{ _("Remove photo") }}</button>
+    <p class="acct-msg" role="alert" data-acct-msg hidden></p>
+  </div>
+  <p class="sheet-label">{{ _("Appearance") }}</p>
+  {{ appearance(true) }}
+  <form class="sheet-group" method="post" action="/account/language" data-lang-form>
+    <label for="lang-sheet">{{ _("Language") }}</label>
+    <span class="val" aria-hidden="true">{{ LANG_NAMES[lang | default('en')] }}</span>{{ icon('chevron') }}
+    <select id="lang-sheet" name="language">{% for code, name in LANG_NAMES.items() %}<option value="{{ code }}"{% if code == lang %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+    <button type="submit" class="lang-save">{{ _("Save") }}</button>
+  </form>
+  <a class="sheet-logout" href="/collections">{{ _("Collections") }}</a>
+  <a class="sheet-logout" href="/account">{{ _("Account settings") }}</a>
+  <a class="sheet-source" href="/source">{{ _("Source code (AGPL-3.0)") }}</a>
+  <a class="sheet-logout" href="/oauth2/sign_out?rd=%2F">{{ icon('logout') }}{{ _("Log out") }}</a>
+</div>
+<input type="file" id="avatar-input" accept="image/*" hidden data-upload-url="/account/avatar" data-remove-url="/account/avatar/remove" data-max-bytes="{{ AVATAR_MAX_BYTES }}" data-msg-too-large="{{ _('That photo is too large. The limit is 5 MB.') }}">
+{% endif %}
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="copy-fallback" id="copy-fallback" role="dialog" aria-label="{{ _('Copy for Claude') }}" hidden>
+  <label for="copy-fallback-text">{{ _("Copying is not available here. Select the text and copy it:") }}</label>
+  <textarea id="copy-fallback-text" rows="8" readonly></textarea>
+  <button type="button" class="btn" data-copy-fallback-close>{{ _("Close") }}</button>
+</div>
+<dialog class="image-viewer" aria-label="{{ _('Picture viewer') }}" data-image-viewer>
+  <div class="viewer-top"><span data-viewer-count aria-live="polite"></span><button type="button" class="viewer-button" data-viewer-close aria-label="{{ _('Close') }}"><span aria-hidden="true">×</span></button></div>
+  <div class="viewer-stage"><button type="button" class="viewer-button" data-viewer-prev aria-label="{{ _('Previous picture') }}">{{ icon('back') }}</button><img data-viewer-image alt=""><button type="button" class="viewer-button" data-viewer-next aria-label="{{ _('Next picture') }}">{{ icon('chevron') }}</button></div>
+  <div class="viewer-actions" data-viewer-actions></div>
+</dialog>
+{% block scripts %}{% endblock %}
+<script src="{{ static_url('back.js') }}" defer></script>
+<script src="{{ static_url('app.js') }}" defer></script>
+<script src="{{ static_url('shell.js') }}" defer></script>
+<script src="{{ static_url('voice.js') }}" defer></script>
+<script src="{{ static_url('share.js') }}" defer></script>
+</body>
+</html>

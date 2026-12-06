@@ -1,0 +1,7 @@
+# Build context is the repo root; send only what the web image needs.
+*
+!pyproject.toml
+!README.md
+!src/
+src/**/__pycache__
+!deploy/radicale/

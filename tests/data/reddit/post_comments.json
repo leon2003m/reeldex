@@ -1,0 +1,272 @@
+[
+ {
+  "kind": "Listing",
+  "data": {
+   "children": [
+    {
+     "kind": "t3",
+     "data": {
+      "id": "abc123",
+      "title": "Best ramen in Munich?",
+      "author": "noodlefan",
+      "subreddit": "munich",
+      "selftext": "Visiting next week.\n\nNo tourist traps please.",
+      "is_self": true,
+      "url": "https://www.reddit.com/r/munich/comments/abc123/best_ramen/",
+      "score": 321,
+      "created_utc": 1731000000,
+      "permalink": "/r/munich/comments/abc123/best_ramen/",
+      "is_video": false
+     }
+    }
+   ]
+  }
+ },
+ {
+  "kind": "Listing",
+  "data": {
+   "children": [
+    {
+     "kind": "t1",
+     "data": {
+      "id": "a1",
+      "author": "AutoModerator",
+      "body": "Please read the rules before posting.",
+      "score": 3,
+      "depth": 0,
+      "stickied": true,
+      "distinguished": "moderator",
+      "created_utc": 1731000000,
+      "replies": ""
+     }
+    },
+    {
+     "kind": "t1",
+     "data": {
+      "id": "a2",
+      "author": "alice",
+      "body": "Ramen Ichiban near the station, hands down.",
+      "score": 200,
+      "depth": 0,
+      "stickied": false,
+      "distinguished": null,
+      "created_utc": 1731000000,
+      "replies": {
+       "kind": "Listing",
+       "data": {
+        "children": [
+         {
+          "kind": "t1",
+          "data": {
+           "id": "a2a",
+           "author": "bob",
+           "body": "Agreed, and the gyoza too.",
+           "score": 35,
+           "depth": 1,
+           "stickied": false,
+           "distinguished": null,
+           "created_utc": 1731000001,
+           "replies": {
+            "kind": "Listing",
+            "data": {
+             "children": [
+              {
+               "kind": "t1",
+               "data": {
+                "id": "a2a1",
+                "author": "carol",
+                "body": "Gyoza are mediocre honestly.",
+                "score": 12,
+                "depth": 2,
+                "stickied": false,
+                "distinguished": null,
+                "created_utc": 1731000002,
+                "replies": {
+                 "kind": "Listing",
+                 "data": {
+                  "children": [
+                   {
+                    "kind": "t1",
+                    "data": {
+                     "id": "a2a1x",
+                     "author": "dave",
+                     "body": "deep reply must be cut",
+                     "score": 9,
+                     "depth": 3,
+                     "stickied": false,
+                     "distinguished": null,
+                     "created_utc": 1731000003,
+                     "replies": ""
+                    }
+                   }
+                  ]
+                 }
+                }
+               }
+              }
+             ]
+            }
+           }
+          }
+         },
+         {
+          "kind": "t1",
+          "data": {
+           "id": "a2b",
+           "author": "erin",
+           "body": "this",
+           "score": 90,
+           "depth": 1,
+           "stickied": false,
+           "distinguished": null,
+           "created_utc": 1731000001,
+           "replies": ""
+          }
+         },
+         {
+          "kind": "t1",
+          "data": {
+           "id": "a2c",
+           "author": "frank",
+           "body": "Closed on Mondays, check the hours first.",
+           "score": 22,
+           "depth": 1,
+           "stickied": false,
+           "distinguished": null,
+           "created_utc": 1731000001,
+           "replies": ""
+          }
+         },
+         {
+          "kind": "t1",
+          "data": {
+           "id": "a2d",
+           "author": "gina",
+           "body": "Also open late on weekends for a snack.",
+           "score": 15,
+           "depth": 1,
+           "stickied": false,
+           "distinguished": null,
+           "created_utc": 1731000001,
+           "replies": ""
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "kind": "t1",
+     "data": {
+      "id": "a3",
+      "author": "[deleted]",
+      "body": "[removed]",
+      "score": 80,
+      "depth": 0,
+      "stickied": false,
+      "distinguished": null,
+      "created_utc": 1731000000,
+      "replies": ""
+     }
+    },
+    {
+     "kind": "t1",
+     "data": {
+      "id": "a4",
+      "author": "hank",
+      "body": "\ud83d\ude02\ud83d\ude02\ud83d\ude02",
+      "score": 70,
+      "depth": 0,
+      "stickied": false,
+      "distinguished": null,
+      "created_utc": 1731000000,
+      "replies": ""
+     }
+    },
+    {
+     "kind": "t1",
+     "data": {
+      "id": "a5",
+      "author": "ivy",
+      "body": "Try Takumi in Schwabing, small but excellent tonkotsu.",
+      "score": 60,
+      "depth": 0,
+      "stickied": false,
+      "distinguished": null,
+      "created_utc": 1731000000,
+      "replies": ""
+     }
+    },
+    {
+     "kind": "t1",
+     "data": {
+      "id": "a6",
+      "author": "jon",
+      "body": "Downvoted take.",
+      "score": -12,
+      "depth": 0,
+      "stickied": false,
+      "distinguished": null,
+      "created_utc": 1731000000,
+      "replies": ""
+     }
+    },
+    {
+     "kind": "t1",
+     "data": {
+      "id": "a7",
+      "author": "kim",
+      "body": "+1",
+      "score": 55,
+      "depth": 0,
+      "stickied": false,
+      "distinguished": null,
+      "created_utc": 1731000000,
+      "replies": ""
+     }
+    },
+    {
+     "kind": "t1",
+     "data": {
+      "id": "a8",
+      "author": "helper_bot",
+      "body": "Beep boop, here is a summary.",
+      "score": 40,
+      "depth": 0,
+      "stickied": false,
+      "distinguished": null,
+      "created_utc": 1731000000,
+      "replies": ""
+     }
+    },
+    {
+     "kind": "t1",
+     "data": {
+      "id": "a9",
+      "author": "lee",
+      "body": "Avoid the ones on the main square.",
+      "score": 45,
+      "depth": 0,
+      "stickied": false,
+      "distinguished": null,
+      "created_utc": 1731000000,
+      "replies": ""
+     }
+    },
+    {
+     "kind": "more",
+     "data": {
+      "count": 12,
+      "children": [
+       "zz1",
+       "zz2"
+      ],
+      "id": "_",
+      "depth": 1
+     }
+    }
+   ]
+  }
+ }
+]

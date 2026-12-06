@@ -1,0 +1,10 @@
+{% from "macros.html" import entry_row, group_head, render_pager %}
+{% set sh = shell | default(none) %}
+{% set rowqs = qurl('', type=type, category=category, sort=sort) %}
+{% set ns = namespace(last='') %}
+{% for e in rows %}
+  {% if not type and e.type != ns.last %}{% set ns.last = e.type %}{{ group_head(e.type, sh.types.get(e.type) if sh and not q and not category else none) }}{% endif %}
+  {{ entry_row(e, selected, rowqs, rich=(type == 'place'), pick=true) }}
+{% endfor %}
+{% if not rows and (q or category) %}<p class="list-empty">{% if q %}{{ _("No entries match “%(q)s”.", q=q) }}{% else %}{{ _("No entries match.") }}{% endif %}</p>{% endif %}
+{{ render_pager(pager) }}

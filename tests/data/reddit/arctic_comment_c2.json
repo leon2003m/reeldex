@@ -1,0 +1,17 @@
+{
+ "data": [
+  {
+   "id": "c2",
+   "author": "[deleted]",
+   "body": "[deleted]",
+   "score": 0,
+   "depth": 1,
+   "stickied": false,
+   "distinguished": null,
+   "created_utc": 1731000001,
+   "parent_id": "t1_c1",
+   "link_id": "t3_abc123",
+   "name": "t1_c2"
+  }
+ ]
+}

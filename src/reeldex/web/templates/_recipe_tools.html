@@ -1,0 +1,22 @@
+{# Recipe view controls (included by entry.html, needs e and rv): metric units, servings scale,
+   translation. Plain links and one POST form; the state is in the URL. #}
+<section class="recipe-tools" id="recipe" aria-label="{{ _('Recipe tools') }}">
+  {% if rv.error %}<p class="err-box" role="alert">{{ _("The translation service is not available right now. The original is shown.") if rv.error == 'down' else _("The translation did not work out. The original is shown.") }}</p>{% endif %}
+  <div class="actions">
+    <a class="btn{{ ' primary' if rv.metric }}" href="{{ rv.units_url }}" aria-pressed="{{ 'true' if rv.metric else 'false' }}">{{ _("Metric units") }}</a>
+  </div>
+  {% if rv.translated %}<p class="faint tr-note"><a href="{{ rv.orig_url }}">{{ _("Original text") }}</a></p>
+  {% elif rv.has_translation %}<p class="faint tr-note"><a href="{{ rv.tr_url }}">{{ _("Translation") }}</a></p>
+  {% elif rv.can_translate %}<form method="post" action="{{ rv.form_action }}" class="tr-note faint"><button type="submit" class="linkish">{{ _("Translate") }}</button></form>{% endif %}
+  <p class="scale-row"><span class="faint">{{ _("Scale") }}</span>
+    {% for sc in rv.scales %}<a class="btn scale{{ ' primary' if sc.active }}" href="{{ sc.url }}"{% if sc.active %} aria-current="true"{% endif %}>{{ sc.label }}</a>{% endfor %}</p>
+  {% if rv.base %}
+  <form method="get" action="/entries/{{ e.id }}#recipe" class="scale-row">
+    {% for k, val in rv.keep.items() if k != 'servings' and k != 'scale' %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endfor %}
+    {% if rv.tr_off %}<input type="hidden" name="tr" value="0">{% endif %}
+    <label for="rx-servings" class="faint">{{ _("Servings") }}</label>
+    <input id="rx-servings" name="servings" type="number" min="1" max="999" inputmode="numeric" value="{{ rv.target }}">
+    <button type="submit" class="btn">{{ _("Apply") }}</button>
+  </form>
+  {% endif %}
+</section>

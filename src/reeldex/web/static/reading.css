@@ -1,0 +1,10 @@
+/* Offline reading: the notice on a saved copy, and what is hidden because it needs a connection.
+ * The service worker (sw.js) unhides .saved-note and adds .is-saved to <body> on a saved copy. */
+.saved-note { position: fixed; z-index: 60; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 6px 14px; border-radius: var(--r-round); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-sm); color: var(--muted); font-size: var(--fs-13); line-height: 1.35; text-align: center; pointer-events: none; }
+.saved-note[hidden] { display: none; }
+.offline [data-saved-link] a { color: var(--ink); text-decoration: underline; }
+
+/* editing and uploading need the server */
+.is-saved .loc-form, .is-saved .loc-remove, .is-saved .photo-add, .is-saved .photo-del,
+.is-saved .acct-wrap, .is-saved .search-trigger { display: none; }
+.is-saved [data-select-reindex], .is-saved .voice, .is-saved .voice-msg, .is-saved .photo-set, .is-saved .photo-reset, .is-saved .auto-remove, .is-saved .viewer-actions { display: none; }

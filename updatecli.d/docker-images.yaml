@@ -1,0 +1,389 @@
+# Container image tag and digest pinning (house template, adapted to reeldex).
+#
+# Each YAML document below is one pipeline and becomes one pull request:
+#   1. versioned images (oauth2-proxy, searxng, pgvector, temurin, llama.cpp):
+#      newest tag from the UPSTREAM registry. Where the file also pins a
+#      digest (oauth2-proxy, searxng), the digest of that tag is rewritten
+#      together with the tag; where it pins the tag only, only the tag moves.
+#   2. rolling tags (alpine:3.23, alpine:3.24): the tag
+#      stays, only the @sha256 digest moves. One PR covers all of them.
+#
+# To adapt:
+#   * image / tagfilter in the sources: the UPSTREAM registry path. Updatecli
+#     reads tags and digests there, never from a proxy.
+#   * the target pattern: the path as written in YOUR file. The CI workflow
+#     uses REGISTRY/dockerhub/... proxy paths; the patterns below are written
+#     without the host prefix, so they match inside those paths too.
+#   * keep digest references in tag@digest form.
+#   * scm values (owner, repository, branch) live in updatecli-values/values.yaml.
+#
+# The scms/actions blocks are identical in every manifest and switch off
+# together with scm.enabled (dry run, see README.md).
+---
+name: 'oauth2-proxy image'
+pipelineid: reeldex-oauth2-proxy
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump oauth2-proxy image'
+{{- end }}
+sources:
+  tag:
+    name: 'newest oauth2-proxy tag'
+    kind: dockerimage
+    spec:
+      image: quay.io/oauth2-proxy/oauth2-proxy
+      tagfilter: '^v\d+\.\d+\.\d+$'
+      versionfilter:
+        kind: semver
+  digest:
+    name: 'digest of that tag'
+    kind: dockerdigest
+    dependson: ['tag']
+    spec:
+      image: quay.io/oauth2-proxy/oauth2-proxy
+      tag: '{{ source "tag" }}'
+      # hidetag makes the value "@sha256:<hex>" (leading @ included).
+      hidetag: true
+targets:
+  compose:
+    name: 'oauth2-proxy {{ source "tag" }}'
+    kind: file
+    sourceid: digest
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - deploy/dev/compose.web.yaml
+      matchpattern: 'image: quay\.io/oauth2-proxy/oauth2-proxy:v[0-9.]+@sha256:[0-9a-f]{64}'
+      replacepattern: 'image: quay.io/oauth2-proxy/oauth2-proxy:{{ source "tag" }}{{ source "digest" }}'
+---
+name: 'searxng image'
+pipelineid: reeldex-searxng
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump searxng image'
+{{- end }}
+sources:
+  tag:
+    name: 'newest searxng tag'
+    kind: dockerimage
+    spec:
+      image: searxng/searxng
+      tagfilter: '^\d+\.\d+\.\d+-[0-9a-f]+$'
+      versionfilter:
+        # Tags look like 2026.9.25-d8ae3abd5. Updatecli reads the hash as a semver
+        # pre-release, so the constraint must admit pre-releases.
+        kind: semver
+        pattern: '>=0.0.0-0'
+  digest:
+    name: 'digest of that tag'
+    kind: dockerdigest
+    dependson: ['tag']
+    spec:
+      image: searxng/searxng
+      tag: '{{ source "tag" }}'
+      # hidetag makes the value "@sha256:<hex>" (leading @ included).
+      hidetag: true
+targets:
+  compose:
+    name: 'searxng {{ source "tag" }}'
+    kind: file
+    sourceid: digest
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - deploy/dev/compose.app.yaml
+      matchpattern: 'image: searxng/searxng:[0-9.]+-[0-9a-f]+@sha256:[0-9a-f]{64}'
+      replacepattern: 'image: searxng/searxng:{{ source "tag" }}{{ source "digest" }}'
+---
+name: 'pgvector image'
+pipelineid: reeldex-pgvector
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump pgvector image'
+{{- end }}
+sources:
+  tag:
+    name: 'newest pgvector tag'
+    kind: dockerimage
+    spec:
+      image: pgvector/pgvector
+      tagfilter: '^\d+\.\d+\.\d+-pg17$'
+      versionfilter:
+        # Stay on Postgres 17. The pg17 suffix is a semver pre-release, so the
+        # constraint must admit pre-releases.
+        kind: semver
+        pattern: '>=0.0.0-0'
+targets:
+  compose:
+    name: 'pgvector {{ source "tag" }} (dev compose)'
+    kind: file
+    sourceid: tag
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - deploy/dev/compose.yaml
+      matchpattern: 'pgvector/pgvector:[0-9.]+-pg17'
+      replacepattern: 'pgvector/pgvector:{{ source "tag" }}'
+---
+name: 'temurin image'
+pipelineid: reeldex-temurin
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump temurin image'
+{{- end }}
+# Docker Hub tags like 21.0.13_9-jre-noble are not semver (underscore build
+# number) and the dockerimage source orders them as text (21.0.9 after 21.0.13),
+# so read the tag list from the Docker Hub API and sort it with sort -V.
+sources:
+  tag:
+    name: 'newest temurin 21 jre-noble tag'
+    kind: shell
+    spec:
+      command: >-
+        curl -fsSL "https://hub.docker.com/v2/repositories/library/eclipse-temurin/tags?page_size=100&name=jre-noble"
+        | grep -o '"name":"21\.[0-9.]*_[0-9]*-jre-noble"'
+        | cut -d'"' -f4 | sort -V | tail -n 1
+targets:
+  photon:
+    name: 'temurin {{ source "tag" }}'
+    kind: file
+    sourceid: tag
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - deploy/dev/compose.yaml
+        - scripts/photon_country.sh
+      matchpattern: 'eclipse-temurin:21\.[0-9]+\.[0-9]+_[0-9]+-jre-noble'
+      replacepattern: 'eclipse-temurin:{{ source "tag" }}'
+---
+name: 'llama.cpp image'
+pipelineid: reeldex-llamacpp
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump llama.cpp server image'
+{{- end }}
+sources:
+  tag:
+    name: 'newest llama.cpp tag'
+    kind: dockerimage
+    spec:
+      image: ghcr.io/ggml-org/llama.cpp
+      tagfilter: '^server-vulkan-b\d{5}$'
+targets:
+  embed:
+    name: 'llama.cpp {{ source "tag" }}'
+    kind: file
+    sourceid: tag
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - deploy/dev/compose.yaml
+      matchpattern: 'image: ghcr\.io/ggml-org/llama\.cpp:server-vulkan-b[0-9]+'
+      replacepattern: 'image: ghcr.io/ggml-org/llama.cpp:{{ source "tag" }}'
+---
+name: 'rolling image digests'
+pipelineid: reeldex-image-digests
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): refresh image digests'
+{{- end }}
+# Rolling tags: the tag in the file is kept, only the digest is refreshed.
+sources:
+  alpine:
+    name: 'digest of alpine:3.23'
+    kind: dockerdigest
+    spec:
+      image: alpine
+      tag: '3.23'
+      hidetag: true
+  alpine-python:
+    name: 'digest of alpine:3.24'
+    kind: dockerdigest
+    spec:
+      image: alpine
+      tag: '3.24'
+      hidetag: true
+targets:
+  alpine:
+    name: 'alpine:3.23 digest (reeldex-postgres base)'
+    kind: file
+    sourceid: alpine
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - deploy/postgres/Dockerfile
+        - .forgejo/workflows/image.yml
+        - deploy/prod/README.md
+      matchpattern: 'alpine:3\.23@sha256:[0-9a-f]{64}'
+      replacepattern: 'alpine:3.23{{ source "alpine" }}'
+  alpine-python:
+    name: 'alpine:3.24 digest (base of reeldex-web, -radicale, -worker, reeldex-asr and the CI job containers)'
+    kind: file
+    sourceid: alpine-python
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - deploy/worker/Dockerfile
+        - deploy/web/Dockerfile
+        - deploy/radicale/Dockerfile
+        - deploy/prod/README.md
+        - .forgejo/workflows/image.yml
+        - .forgejo/workflows/ci.yml
+        - .forgejo/workflows/image.yml
+        - .forgejo/workflows/updatecli.yml
+        - services/asr/Dockerfile
+        - services/asr/Dockerfile.cuda
+      matchpattern: 'alpine:3\.24@sha256:[0-9a-f]{64}'
+      replacepattern: 'alpine:3.24{{ source "alpine-python" }}'

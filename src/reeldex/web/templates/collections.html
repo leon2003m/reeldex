@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}{{ _("Collections") }} - reeldex{% endblock %}
+{% block view %}collections{% endblock %}
+{% block reading %}
+<section class="coll-page">
+  <h1>{{ _("Collections") }}</h1>
+  <p class="muted">{{ _("Your own lists of entries, like a trip or a menu for the week.") }}</p>
+  {% if error == 'taken' %}<p class="coll-error" role="alert">{{ _("You already have a collection with that name.") }}</p>
+  {% elif error == 'invalid' %}<p class="coll-error" role="alert">{{ _("Give the collection a name.") }}</p>{% endif %}
+  <form method="post" action="/collections" class="coll-new">
+    <input type="text" name="name" maxlength="{{ name_max }}" required aria-label="{{ _('Name of the new collection') }}" placeholder="{{ _('New collection') }}">
+    <button type="submit" class="btn primary">{{ _("Create") }}</button>
+  </form>
+  {% if rows %}
+  <ul class="coll-grid">
+    {% for r in rows %}
+    <li><a class="coll-card" href="/collections/{{ r.id }}">
+      <span class="coll-cover" aria-hidden="true">{% for i in range(4) %}{% if i < r.tiles | length %}<img src="{{ r.tiles[i] }}" alt="" loading="lazy">{% else %}<span class="ph"></span>{% endif %}{% endfor %}</span>
+      <span class="coll-name">{{ r.name }}</span>
+      <span class="coll-count">{{ ngettext('%(n)s entry', '%(n)s entries', r.n) }}</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">{{ _("No collections yet. Make one here, or add an entry to a new one from its page.") }}</p>{% endif %}
+</section>
+{% endblock %}

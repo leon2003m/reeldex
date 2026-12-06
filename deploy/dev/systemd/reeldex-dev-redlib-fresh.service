@@ -1,0 +1,23 @@
+# User unit: recreate the reeldex-dev redlib container at every login session start / boot.
+# redlib runs under sysbox-runc, which prepares the container's rootfs ownership per container
+# (no shiftfs on this host). A hard host crash can leave that state broken, and the old container
+# then fails with "chdir to cwd (/home/nonroot) ... permission denied" (exit 126). Docker's
+# restart policy only restarts the same broken container, so we recreate it. redlib keeps no
+# state, so a fresh container costs nothing.
+# Install: copy to ~/.config/systemd/user/, then `systemctl --user enable --now` it (needs linger
+# for start at boot).
+[Unit]
+Description=Recreate reeldex-dev redlib after boot (sysbox state does not survive a crash)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/src/nova/deploy/dev
+TimeoutStartSec=300
+# the user manager can start before the Docker daemon answers
+ExecStartPre=/usr/bin/sh -c 'until docker info >/dev/null 2>&1; do sleep 2; done'
+ExecStart=/usr/bin/docker compose -p reeldex-dev -f compose.yaml -f compose.app.yaml -f compose.web.yaml up -d --force-recreate --no-deps redlib
+
+[Install]
+WantedBy=default.target

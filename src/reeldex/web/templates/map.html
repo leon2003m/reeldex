@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, lead, list_head with context %}
+{% block title %}{{ _("Map") }} - reeldex{% endblock %}
+{% block view %}map{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ static_url('vendor/maplibre-gl.css') }}">{% endblock %}
+{% block list %}
+{% set sh = shell %}
+<section class="list" aria-label="{{ _('Places') }}">
+  {{ list_head(_('Map'), ngettext('%(n)s place', '%(n)s places', visible | length)) }}
+  <form class="filter" id="map-filter" role="search" action="/map" method="get">
+    <input type="search" id="map-text" name="filter" placeholder="{{ _('Filter places') }}" aria-label="{{ _('Filter places') }}" maxlength="100" autocomplete="off">
+    {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+  </form>
+  {% if sh.cats.get('place') %}
+  <details class="menu catmenu"><summary data-label>{{ (category | category_label('place')) if category else _('All') }}{{ icon('chevron-down') }}</summary>
+    <div class="menu-pop"><a href="/map" data-cat="" data-label="{{ _('All') }}"{% if not category %} aria-current="true"{% endif %}>{{ _("All places") }}</a>
+    {% for c, cn, loc in sh.cats.place %}{% if loc %}<a href="/map?category={{ c | urlencode }}" data-cat="{{ c }}" data-label="{{ c | category_label('place') }}"{% if category == c %} aria-current="true"{% endif %}>{{ c | category_label('place') }}</a>{% endif %}{% endfor %}</div>
+  </details>
+  {% endif %}
+  {% if unpinned %}<p class="map-unpinned" data-cat=""{% if category %} hidden{% endif %}>{{ ngettext('%(n)s place has no exact position and is not shown.', '%(n)s places have no exact position and are not shown.', unpinned) }}</p>{% endif %}
+  {% for c, n in unpinned_by.items() %}<p class="map-unpinned" data-cat="{{ c }}"{% if c != category %} hidden{% endif %}>{{ ngettext('%(n)s place has no exact position and is not shown.', '%(n)s places have no exact position and are not shown.', n) }}</p>{% endfor %}
+  <ul class="list-scroll placelist" id="map-list" aria-label="{{ _('Places') }}">
+  {% for r in rows %}{% set p = r.payload or {} %}{% set title = r | entry_title %}{% set photo = p | photo_url %}
+    <li{% if r.id not in visible %} hidden{% endif %}><a class="row map-row" href="/entries/{{ r.id }}" data-id="{{ r.id }}" data-conf="{{ r.geo_confidence or 'exact' }}"{% if focus == r.id | string %} aria-current="true"{% endif %}>
+      {{ lead(photo, title, 'place') }}
+      <span class="txt"><span class="name">{{ title }}</span><span class="meta">{{ {'type': 'place', 'payload': p} | entry_meta }}</span></span>
+      <span class="prec">{{ _('City only') if r.geo_confidence == 'city' else _('Exact') }}</span></a></li>
+  {% else %}<li class="list-empty">{% if category %}{{ _("No places in this category.") }}{% else %}{{ _("No places yet. Save a video about a location.") }}{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}
+{% block reading %}
+<div class="map-stage">
+  {% if not tiles_ok %}<p class="map-note">{{ _("The offline basemap is not installed, so places are shown on a blank background.") }}</p>{% endif %}
+  <div class="map large" id="map" data-map="large" data-tiles="{{ 1 if tiles_ok else 0 }}" data-tiles-url="{{ TILES_ROUTE }}" data-places-url="/map/places.json" data-category="{{ category }}" data-places='{{ places | tojson }}' data-snap-ns="{{ snap_ns }}" data-focus="{{ focus }}" data-worker-url="{{ static_url('vendor/maplibre-gl-csp-worker.js') }}"></div>
+  <div class="map-card" id="map-card" hidden></div>
+  <script src="{{ static_url('mapsnap.js') }}"></script>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('vendor/maplibre-gl-csp.js') }}"></script>
+<script src="{{ static_url('vendor/pmtiles.js') }}"></script>
+<script src="{{ static_url('vendor/basemaps.js') }}"></script>
+<script src="{{ static_url('map.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,11 @@
+{# Credit and removal of the automatic picture (entry.html, place and tool). Needs auto, photo, p, e. #}
+{% from "macros.html" import ext_link %}
+{% if auto and photo and not p._cover and not p.photo_frame_id %}
+<div class="auto-credit faint">
+  <p>{{ _("Picture found online.") }}{% if auto.author %} {{ _("By %(name)s.", name=auto.author) }}{% endif %}
+    {% if auto.page_url %}{{ ext_link(auto.page_url, _("Source")) }}{% endif %}{% if auto.licence %} &middot; {% if auto.licence_url %}{{ ext_link(auto.licence_url, auto.licence) }}{% else %}{{ auto.licence }}{% endif %}{% endif %}</p>
+  <form method="post" action="/entries/{{ e.id }}/auto-photo/remove" class="auto-remove">
+    <button type="submit" class="btn">{{ _("Remove this picture") }}</button>
+  </form>
+</div>
+{% endif %}

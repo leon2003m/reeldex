@@ -1,0 +1,58 @@
+[
+ {
+  "kind": "Listing",
+  "data": {
+   "children": [
+    {
+     "kind": "t3",
+     "data": {
+      "id": "abc123",
+      "title": "Best ramen in Munich?",
+      "author": "noodlefan",
+      "subreddit": "munich",
+      "selftext": "",
+      "is_self": false,
+      "url": "https://example.com/ramen-guide",
+      "score": 321,
+      "created_utc": 1731000000,
+      "permalink": "/r/munich/comments/abc123/best_ramen/",
+      "is_video": false
+     }
+    }
+   ]
+  }
+ },
+ {
+  "kind": "Listing",
+  "data": {
+   "children": [
+    {
+     "kind": "t1",
+     "data": {
+      "id": "l1",
+      "author": "alice",
+      "body": "Good guide, worth reading in full.",
+      "score": 12,
+      "depth": 0,
+      "stickied": false,
+      "distinguished": null,
+      "created_utc": 1731000000,
+      "replies": ""
+     }
+    },
+    {
+     "kind": "more",
+     "data": {
+      "count": 12,
+      "children": [
+       "zz1",
+       "zz2"
+      ],
+      "id": "_",
+      "depth": 1
+     }
+    }
+   ]
+  }
+ }
+]

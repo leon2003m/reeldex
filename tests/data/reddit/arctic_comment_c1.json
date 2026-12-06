@@ -1,0 +1,17 @@
+{
+ "data": [
+  {
+   "id": "c1",
+   "author": "alice",
+   "body": "Try Ramen Ichiban near the station, the broth is great.",
+   "score": 50,
+   "depth": 0,
+   "stickied": false,
+   "distinguished": null,
+   "created_utc": 1731000000,
+   "parent_id": "t3_abc123",
+   "link_id": "t3_abc123",
+   "name": "t1_c1"
+  }
+ ]
+}
