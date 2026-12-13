@@ -17,6 +17,7 @@ from . import (
     homepage,
     purge,
     queue,
+    retention,
 )
 from .config import Settings
 from .db import connect, new_id
@@ -347,6 +348,28 @@ def calendar_tick(conn: psycopg.Connection, settings: Settings) -> dict | None:
         return None
 
 
+def retention_tick(conn: psycopg.Connection, settings: Settings) -> dict | None:
+    """Delete expired, non-kept video files (retention.py). Only called while no job is claimable;
+    never raises. Returns the counts, None after an error."""
+    try:
+        conn.commit()
+        res = retention.sweep(conn, settings, stop=lambda: _job_waiting(conn))
+    except Exception as e:  # noqa: BLE001 - a cleanup must never take the worker down
+        with contextlib.suppress(Exception):
+            conn.rollback()
+        log(logger, logging.WARNING, "video expiry failed", error=f"{type(e).__name__}: {e}"[:300])
+        return None
+    if res["deleted"] or res["missing"]:
+        log(logger, logging.INFO, "video expiry", **res)
+    return res
+
+
+def _retention_outcome(res: dict | None) -> str:
+    if res is None:
+        return STUCK
+    return BUSY if res["deleted"] or res["missing"] else IDLE
+
+
 # What a background pass found, which decides when it runs again:
 BUSY = "busy"    # it handled items: run again at once (there may be more)
 IDLE = "idle"    # nothing to do: look again after the normal interval
@@ -438,6 +461,9 @@ def run_worker(settings: Settings, once: bool = False) -> int:
         ("website", lambda: bool(settings.homepage and settings.homepage_sweep),
          settings.homepage_sweep_interval_s, lambda: website_tick(conn, settings),
          _website_outcome),
+        ("video expiry", lambda: True,
+         settings.retention_sweep_interval_s, lambda: retention_tick(conn, settings),
+         _retention_outcome),
     ]
     due = [now + t[2] for t in ticks]
     rotate = 0

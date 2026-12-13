@@ -1,13 +1,14 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, list_head with context %}
+{% from "macros.html" import icon, list_head, facet_selects with context %}
 {% block title %}{{ _('Search: %(q)s', q=q) if q else _('Search') }} - reeldex{% endblock %}
 {% block view %}search{% endblock %}
 {% block list %}
 <section class="list" aria-label="{{ _('Search') }}">
   {{ list_head(_('Search'), none) }}
-  <form class="filter search-field" role="search" action="/search" method="get" data-live-search>
+  <form class="filter search-field" id="search-form" role="search" action="/search" method="get" data-live-search>
     {{ icon('search') }}<input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search titles, entries, transcripts') }}" aria-label="{{ _('Search') }}" maxlength="200" autocomplete="off" autofocus>
   </form>
+  <div class="facets" role="group" aria-label="{{ _('Filters') }}">{{ facet_selects(fopts, fil, 'search-form') }}<noscript><button class="btn" type="submit" form="search-form">{{ _('Apply') }}</button></noscript></div>
   <div class="list-scroll" id="search-results">
     {% include "_search_results.html" %}
   </div>
@@ -15,7 +16,7 @@
 {% endblock %}
 {% block reading %}
 {% if q and res and not (res.sources or res.entries or res.notes or res.transcripts or sem) %}
-<section class="empty-state"><h1>{{ _("No results") }}</h1><p>{{ _("Nothing in your library matches “%(q)s”.", q=q) }}</p></section>
+<section class="empty-state"><h1>{{ _("No results") }}</h1><p>{{ _("Nothing in your library matches “%(q)s”.", q=q) }}{% if fil %} {{ _("Filters are on: clear them to search everything.") }}{% endif %}</p></section>
 {% else %}
 <section class="idle"><p>{{ _('Pick a result to read it here.') if q else _('Search across sources, entries and transcripts.') }}</p></section>
 {% endif %}

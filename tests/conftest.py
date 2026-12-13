@@ -272,7 +272,10 @@ def seed_account(conn, name: str, settings=None) -> dict:
         path=f"sources/{sid}/frames/f.jpg")  # fmt: skip
     ins("transcripts", source_id=sid, user_id=uid, segments=Jsonb([]))
     ins("ocr_texts", id=db.new_id(), user_id=uid, source_id=sid, frame_id=fid, text="x")
-    ins("entries", id=eid, user_id=uid, type="idea", natural_key=f"idea:{name}", payload=Jsonb({}))
+    kid = db.new_id()
+    ins("kinds", id=kid, user_id=uid, label="idea", label_key="idea", shape="note")
+    ins("entries", id=eid, user_id=uid, type="idea", natural_key=f"idea:{name}", payload=Jsonb({}),
+        kind_id=kid)  # fmt: skip
     ins("evidence", id=db.new_id(), user_id=uid, entry_id=eid, source_id=sid, frame_id=fid)
     ins("links", id=db.new_id(), user_id=uid, source_id=sid, url="https://a.b")
     ins("jobs", id=db.new_id(), user_id=uid, source_id=sid, stage="fetch", state="done")

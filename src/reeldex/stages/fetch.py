@@ -305,6 +305,10 @@ def _fetch(ctx: StageContext) -> None:
 def _fetch_new(ctx: StageContext, token: str = "") -> None:
     src = ctx.source
     outdir = ctx.source_dir
+    # "keep" survives a re-fetch: read it before the rows go
+    kept = ctx.conn.execute(
+        "SELECT 1 FROM media_assets WHERE source_id = %s AND user_id = %s AND kind = 'video' "
+        "AND keep = true AND deleted_at IS NULL", (src["id"], ctx.user_id)).fetchone() is not None
     # rows only: the files are held aside by _fetch (the transaction rolls rows back on failure)
     ctx.conn.execute(
         "DELETE FROM media_assets WHERE source_id = %s AND user_id = %s AND kind = 'video'",
@@ -351,9 +355,16 @@ def _fetch_new(ctx: StageContext, token: str = "") -> None:
                 return nonvideo.fetch_tiktok_photos(ctx)  # maybe a photo post behind /video/
             return nonvideo.save_bookmark(ctx, e.reason)
 
-    expires = datetime.now(UTC) + timedelta(days=ctx.settings.video_retention_days)
-    ctx.add_asset("video", video, expires_at=expires,
-                  meta={"bytes": video.stat().st_size, "fetch_token": token})  # fmt: skip
+    days = ctx.settings.video_retention_days
+    # an upload has no origin URL to fetch again: never due. A kept video keeps its normal date
+    # (keep overrides it), so it can expire again once keep is turned off.
+    never = src["platform"] == "file"
+    expires = datetime.now(UTC) + timedelta(days=days) if days > 0 and not never else None
+    asset_id = ctx.add_asset("video", video, expires_at=expires,
+                             meta={"bytes": video.stat().st_size,
+                                   "fetch_token": token})  # fmt: skip
+    if kept:
+        ctx.conn.execute("UPDATE media_assets SET keep = true WHERE id = %s", (asset_id,))
     ctx.update_source(
         title=meta.get("title"),
         author=meta.get("author"),

@@ -1057,3 +1057,14 @@ body.viewer-open { position: fixed; width: 100%; overflow: hidden; }
 .entry-colls ul { list-style: none; margin: 8px 0; padding: 0; }
 .entry-colls li { margin: 4px 0; }
 .entry-colls label { display: flex; gap: 8px; align-items: center; }
+
+/* video player on the source page */
+.player { margin: 12px 0 16px; max-width: 640px; }
+.player video { display: block; width: 100%; max-height: 70vh; border-radius: 8px; background: #000; }
+.keep-form { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.keep-form .btn[aria-pressed="true"] { background: var(--fill-selected); }
+.disk-card { margin: 16px 0; }
+
+/* filter selects (Search, Ask): a wrapping row of the existing select-wrap */
+.facets { flex: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px 8px; }
+.facets:empty { display: none; }

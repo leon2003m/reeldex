@@ -49,7 +49,9 @@ class Settings(BaseSettings):
     frame_max_width: int = 768
     frame_dedup_distance: int = 5  # dhash hamming distance <= this => duplicate
     frame_dedup_color_delta: float = 12.0  # also differ in mean RGB by more than this to keep
-    video_retention_days: int = 90
+    video_retention_days: int = 90  # 0 = keep every video (no expiry date is set)
+    retention_sweep_interval_s: float = 3600.0  # idle poll of the video expiry sweep
+    retention_sweep_batch: int = 50  # expired videos deleted per pass
     ffmpeg_timeout_s: int = 600
 
     # matrix capture bot (see reeldex.bot)

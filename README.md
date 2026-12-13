@@ -21,9 +21,14 @@ transcript or embedding leaves infrastructure you control.
   key frames, post caption and metadata.
 - **Typed entries with evidence**: tools, places, ideas, recipes, with dates for events. Every entry points
   back to the moment in the video that supports it. Sponsored segments are marked via SponsorBlock.
+- **Kinds that grow with your library**: inside the entry types, every user has their own kinds (tool,
+  recipe, routine, ...). The pipeline coins a new kind when none fits. How-to entries hold steps and
+  items. The entries list filters by kind.
+- **Entry status**: mark an entry New, To evaluate, Done (tried, visited, cooked) or Dropped. The list,
+  the sidebar and Ask use it. A reprocess keeps the status.
 - **Enrichment, all optional**: link fetching with SSRF protection, geocoding with a local Photon
   instance, automatic pictures for places (Wikimedia/OpenStreetMap), restaurant homepage and menu lookup.
-- **Web app**: sources, entries, full-text and semantic search, a dates view, a map with a local
+- **Web app**: sources, entries, full-text and semantic search with filters, a dates view, a map with a local
   PMTiles basemap, light/dark theme, English and German UI, offline page, installable as a PWA.
 - **Ask**: a chat over your library. It cites entries and videos, separates library facts from the model's
   general knowledge, and lists matching entries the answer did not cite.
@@ -58,7 +63,7 @@ key; evidence is appended per source) → `geocode` → `autophoto` → `website
 notes) → `memory` (optional pointer sink) → `notify` (bot reply).
 
 Failed stages retry; permanent errors are shown in the app and can be retried or re-run from a given
-stage. `DESIGN.md` has the full design and `docs/` has proposals for upcoming work.
+stage. `DESIGN.md` has the full design and `docs/` has proposals for upcoming work. `docs/release-notes-0.2.0.md` lists what changed in this release.
 
 ## Requirements
 
@@ -124,7 +129,11 @@ Everything is `REELDEX_*` environment variables, read from the environment or a 
 | `REELDEX_WEB_PORT`, `REELDEX_WEB_TILES_FILE` | Web port (18170) and the basemap file |
 | `REELDEX_AUTO_MIGRATE` | Apply migrations on start (default `true`) |
 
-Video files are deleted after `REELDEX_VIDEO_RETENTION_DAYS` (default 90); transcripts, frames and entries stay.
+Video files are deleted after `REELDEX_VIDEO_RETENTION_DAYS` (default 90; `0` keeps every video); transcripts, frames and entries stay. The worker checks for expired videos about once an hour while it is idle (`REELDEX_RETENTION_SWEEP_INTERVAL_S`, `REELDEX_RETENTION_SWEEP_BATCH`). It deletes only video files, never frames or audio. An uploaded video file never expires. It skips a source that has a queued or running job. The switch "Keep video" on a source page stops the deletion for that video. The source page plays a stored video and the timestamp chips seek the player. The account page shows how much disk the stored videos use.
+
+Grace period: videos stored before this feature existed had a date that nothing enforced. The update moves the date of every video that is not kept to at least 14 days after the update, so the first sweep does not delete a backlog at once. Use these 14 days to press "Keep video" on videos you want to keep.
+
+A source whose video was deleted can be reprocessed from `fetch`; this downloads the video again if the original is still online. Reprocessing from `media` fails with a message that tells you to start from `fetch`.
 
 Download limits: `REELDEX_MAX_VIDEO_DURATION_S` (default 10800, 3 hours) and `REELDEX_MAX_DOWNLOAD_BYTES` (default 4294967296, 4 GiB); `0` turns a limit off. Live streams are always refused. A source over a limit fails at once, without retries, and the failed source shows the reason.
 
@@ -214,7 +223,10 @@ The Ask page answers questions from your own library: retrieval over entries and
 (full-text plus vector search), then a local LLM writes the answer. Citations are short tags that the
 server maps back to real entries and timestamps, so a reply can only reference rows that retrieval
 handed to the model for your account. Answers separate "from your library" from "general knowledge".
-Date questions use the dates index. The model has no tools. `reeldex ask-eval` runs a question set
+Date questions use the dates index. Status questions ("tools I did not evaluate yet") select entries
+by their entry status. Filters for type, status, kind, collection and country narrow a question to part
+of the library; they are stored with the question, and Search has the same filters, kept in the URL.
+The model has no tools. `reeldex ask-eval` runs a question set
 through the same pipeline for prompt measurement (see Development).
 
 ## Privacy and security model
@@ -294,9 +306,9 @@ an update is only new images plus a restart: `docker compose ... pull` (or `up -
 
 ## Project status
 
-Early (version 0.1). It is used daily by its author, the schema and settings may still change between
+Early (version 0.2). It is used daily by its author, the schema and settings may still change between
 versions, and the reference deployment is a single-host Compose stack. Not yet implemented are the
-ideas in `docs/` (for example open, per-library entry kinds). `DESIGN.md` (architecture) and `BRIEF.md`
+ideas in `docs/` (for example proposal cards for new entry kinds). `DESIGN.md` (architecture) and `BRIEF.md`
 (original requirements) are working documents; parts of `DESIGN.md` describe the author's home setup.
 
 ## Contributing

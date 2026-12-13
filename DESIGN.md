@@ -74,11 +74,19 @@ Speakr is a separate app. It only shares reeldex-asr, and its OIDC is never trus
 - `links(source_id, url, status, fetched_text)`
 - `jobs(id, source_id, stage, state, attempts, last_error, run_after)`
 - `memory_sync(object_kind, object_id, sink, external_id, synced_hash)`
+- `entries.status` (one field, no checklist): `new` (default), `to_evaluate`, `done` (tried,
+  visited or cooked, by entry type), `dropped`. The owner sets it with one tap on the entry page.
+  The pipeline never writes it, so a reprocess keeps it, and an entry with a status other than
+  `new` is not deleted when a re-run no longer extracts it. On a merge the kept entry's status
+  wins; only a kept `new` takes the first merged status that is not `new`. The entries list
+  filters by it, Ask uses it ("tools I did not evaluate yet"), and the vault note and the export
+  show it.
 - Places (v1): name, address text, country. Coordinates arrive in v2.
 
 ## Retention
 
-- Video: 90 days unless `keep` is set.
+- Video: 90 days unless `keep` is set. The worker's idle sweep (`retention.py`) deletes the file and stamps `media_assets.deleted_at`; it skips a source with a queued or running job.
+- Existing videos got a 14-day grace period when the sweep was added (migration 0039).
 - Frames, transcripts, OCR text and entries: kept forever.
 
 ## Backups

@@ -25,14 +25,14 @@ import contextlib
 import logging
 import re
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from itertools import zip_longest
 
 from .. import dates, db, geocode, llm
 from ..export import block
 from ..sponsorblock import in_ranges, ranges_of
-from . import ask_dates, i18n, lookup, present, queries
+from . import ask_dates, ask_status, i18n, lookup, present, queries
 from .i18n import N_, gettext
 
 logger = logging.getLogger(__name__)
@@ -145,6 +145,10 @@ example "open from 24 Nov to 23 Dec"), and for an entry with several ranges list
 date: say so, do not guess. A "when:" line is vague timing in the video's own words (for example \
 "every year in December"): quote it, do not turn it into a date. Entries are listed with the ones \
 that fit the question's days first.
+STATUS: a library entry has an "owner status" line: the owner's own triage mark (new = not \
+triaged yet, to evaluate, done = tried, visited or cooked, dropped). Use only that line for \
+questions such as "which tools did I not evaluate yet" or "which places did I not visit"; never \
+guess a status. When the context says the entries were selected by status, they are the answer.
 Answer in the language of the user's latest question. Plain text only: no HTML, no tables, no \
 headings. Use **bold** only for names of places or items. For several items write one short \
 sentence and cite each item's tag in the order you mention them.
@@ -183,6 +187,8 @@ class Retrieved:
     # (question word, alias) of entries whose name is spelled almost like a question word that
     # the library does not have (lookup rule 5); decided in code, the model never judges it
     candidates: list[tuple[str, str]] = field(default_factory=list)
+    status_q: ask_status.StatusQuestion | None = None  # a status question: selected by status
+    filters: dict = field(default_factory=dict)  # the owner's chips (web/library_filter.py)
 
     @property
     def empty(self) -> bool:
@@ -237,6 +243,15 @@ def _clip(s, n: int) -> str:
     return s if len(s) <= n else s[: n - 1].rstrip() + "…"
 
 
+# What the owner's status means, as the model reads it (web/entry_status.py)
+STATUS_TEXT = {
+    "new": "new (the owner has not triaged it: not evaluated, tried or visited yet)",
+    "to_evaluate": "to evaluate (the owner wants to check it, not done yet)",
+    "done": "done (the owner tried, visited or cooked it)",
+    "dropped": "dropped (the owner decided against it)",
+}
+
+
 def entry_text(row: dict, note: str | None = None, spans: list[dict] | None = None,
                dated: bool = False) -> str:
     """The entry as the model reads it. `spans`: its date ranges; `dated`: this is a date question,
@@ -258,6 +273,8 @@ def entry_text(row: dict, note: str | None = None, spans: list[dict] | None = No
         lines.append("dates: none recorded")
     if p.get("when"):
         lines.append(f"when: {_clip(p['when'], 120)}")
+    if row.get("status"):
+        lines.append(f"owner status: {STATUS_TEXT.get(row['status'], row['status'])}")
     if note:
         lines.append(f"owner note: {_clip(note, 300)}")
     return "\n".join(lines)
@@ -345,9 +362,24 @@ def _own_ids(conn, uid, table: str, vals: list[str], limit: int) -> list:
     return [have[str(i)] for i in ids if str(i) in have]
 
 
+def _matching(conn, uid, table: str, ids: list, filters: dict | None) -> list:
+    """`ids` of the user's entries (or sources) that match the filters, in the given order. No
+    filters: `ids` as they are."""
+    if not filters or not ids:
+        return ids
+    if table == "entries":
+        sql, params = queries.facet_sql(filters)
+        q = f"SELECT e.id FROM entries e WHERE e.user_id = %s AND e.id = ANY(%s){sql}"
+    else:
+        sql, params = queries.source_facet_sql(filters, uid)
+        q = f"SELECT s.id FROM sources s WHERE s.user_id = %s AND s.id = ANY(%s){sql}"
+    have = {r["id"] for r in conn.execute(q, (uid, ids, *params))}
+    return [i for i in ids if i in have]
+
+
 def retrieve(conn, settings, uid, question: str, prev_question: str = "",
              today: date | None = None, carry: tuple[list[str], list[str]] | None = None,
-             ) -> Retrieved:
+             filters: dict | None = None) -> Retrieved:
     """Entries, sources, notes and transcript lines relevant to the question, user-scoped.
 
     Full-text search always runs; semantic search is added when the embedding service answers
@@ -358,7 +390,12 @@ def retrieve(conn, settings, uid, question: str, prev_question: str = "",
 
     `carry` (see `previous_cited`): the previous answer's entries and sources come first, so that
     "what was that good for?" can be answered; a question without keywords of its own then runs
-    no search at all (its hits would only be unrelated filler)."""
+    no search at all (its hits would only be unrelated filler).
+
+    `filters` (a cleaned dict, see web/library_filter.py): the owner's chips. Only entries that
+    match them are searched, carried over or shown, and only sources that have such an entry; a
+    status chip wins over the status the question's words ask for."""
+    filters = filters or {}
     carry_e = _own_ids(conn, uid, "entries", (carry or ([], []))[0], CARRY_ENTRIES)
     carry_s = _own_ids(conn, uid, "sources", (carry or ([], []))[1], CARRY_SOURCES)
     text = question if (len(question.split()) >= 4 or not prev_question) else (
@@ -366,20 +403,28 @@ def retrieve(conn, settings, uid, question: str, prev_question: str = "",
     today = today or dates.today_for(settings)
     win = ask_dates.parse(text, today)
     kws = keywords(text)
+    stq = ask_status.parse(text)  # "tools I did not evaluate yet": selected by status, in code
+    if stq and filters.get("status"):  # the explicit chip wins over the question's words
+        stq = replace(stq, statuses=(filters["status"],))
+    if stq:
+        kws = [w for w in kws if w not in stq.words]
     res = {"sources": [], "entries": [], "notes": [], "transcripts": []}
     total = None
     groups = lookup.groups(conn, uid, kws) if kws else []
     cands = lookup.name_candidates(conn, uid, kws) if kws else []
     if kws:  # each keyword also searches the library's own forms of it (lookup)
         res = queries.search(conn, uid, " or ".join(kws), limit=MAX_ENTRIES, groups=groups,
-                             op="or")
-        if not win:  # a date question ranks by days, not by the keyword matches
-            total = queries.count_entries(conn, uid, " or ".join(kws), groups=groups, op="or")
+                             op="or", filters=filters)
+        if not win and not stq:  # a date question ranks by days, not by the keyword matches
+            total = queries.count_entries(conn, uid, " or ".join(kws), groups=groups, op="or",
+                                          filters=filters)
     notice = None
     sem: list = []
-    if not (win and win.named and not kws) and not ((carry_e or carry_s) and not kws):
+    if not (win and win.named and not kws) and not (
+            (carry_e or carry_s) and not kws):
         # "this weekend" alone has no topic to embed; nor has "and what was that good for?"
-        sem, notice = queries.semantic_entries(conn, settings, uid, text, limit=MAX_ENTRIES)
+        sem, notice = queries.semantic_entries(conn, settings, uid, text, limit=MAX_ENTRIES,
+                                               filters=filters)
 
     ids: list = []
     for a, b in zip_longest(res["entries"], sem):
@@ -391,16 +436,29 @@ def retrieve(conn, settings, uid, question: str, prev_question: str = "",
     if win:
         cap = MAX_DATED_ENTRIES
         ids = _date_ranked(conn, uid, win, ids, kws, spans)
+    if stq:  # entries of that status (and type, topic words) first, newest first; then the hits
+        w, params = queries.entry_filters(
+            filters.get("type") or stq.entry_type, None, None, db.is_sqlite(conn),
+            groups or None, "or", status=list(stq.statuses), kind=filters.get("kind"),
+            collection=filters.get("collection"), country=filters.get("country"))
+        st_ids = [r["id"] for r in conn.execute(
+            f"SELECT e.id FROM entries e WHERE {w} ORDER BY e.updated_at DESC, e.id DESC "
+            "LIMIT %s", [uid, *params, MAX_ENTRIES])]  # fmt: skip
+        ids = list(dict.fromkeys([*st_ids, *ids]))  # status matches first, search hits after
+        total = conn.execute(f"SELECT count(*) AS n FROM entries e WHERE {w}",
+                             [uid, *params]).fetchone()["n"]
+        cands, carry_e = [], []  # a carried entry may have another status
     cand_ids = _own_ids(conn, uid, "entries", [str(e) for _, e in cands], MAX_ENTRIES)
     if carry_e:
         ids = list(dict.fromkeys([*carry_e, *ids]))
-    ids = list(dict.fromkeys([*cand_ids, *ids]))[:cap]  # the near-name candidates always fit
+    ids = _matching(conn, uid, "entries", list(dict.fromkeys([*cand_ids, *ids])), filters)[:cap]
+    # (the near-name candidates always fit; whatever a date or carry step added is filtered too)
     if ids and not all(i in spans for i in ids):
         spans = dates.for_entries(conn, uid, ids)
     got = {}
     if ids:
         rows = conn.execute(
-            f"SELECT id, type, {queries.cover_payload(conn)}, "
+            f"SELECT id, type, status, {queries.cover_payload(conn)}, "
             "lat, lon, geo_confidence FROM entries e "
             "WHERE user_id = %s AND id = ANY(%s)", (uid, ids)).fetchall()  # fmt: skip
         got = {r["id"]: r for r in rows}
@@ -418,7 +476,7 @@ def retrieve(conn, settings, uid, question: str, prev_question: str = "",
         sids.append(r["id"])
     for r in res["notes"]:
         sids.append(r["source_id"])
-    sids = list(dict.fromkeys(sids))[:MAX_SOURCES]
+    sids = _matching(conn, uid, "sources", list(dict.fromkeys(sids)), filters)[:MAX_SOURCES]
     srcs, segs = {}, {}
     if sids:
         srcs = {r["id"]: r for r in conn.execute(
@@ -432,7 +490,8 @@ def retrieve(conn, settings, uid, question: str, prev_question: str = "",
         body = "".join(t for t, _ in queries.split_highlight(r["snip"]))
         notes.setdefault(r["source_id"], []).append(_clip(body, 300))
 
-    out = Retrieved(semantic_note=notice, today=today, window=win, kw_groups=groups)
+    out = Retrieved(semantic_note=notice, today=today, window=win, kw_groups=groups,
+                    status_q=stq, filters=filters)
     flat_kws = list(dict.fromkeys(w for g in groups for w in g)) or kws
     carried = {str(i) for i in (*carry_e, *carry_s)}
     parts: list[str] = []
@@ -521,6 +580,18 @@ def build_messages(question: str, retrieved: Retrieved, history: list[dict]) -> 
     if retrieved.carried:
         head += ("Cited in your previous answer (what \"that\" or \"it\" may refer to): "
                  + ", ".join(retrieved.carried) + "\n\n")
+    if retrieved.filters:  # values are validated (library_filter.clean); no collection id
+        shown = ", ".join(f"{k}: {v}" for k, v in retrieved.filters.items() if k != "collection")
+        head += ("The owner narrowed this question to a part of the library"
+                 + (f" ({shown}{'; a collection' if 'collection' in retrieved.filters else ''})"
+                    if shown or "collection" in retrieved.filters else "")
+                 + ". Only matching entries are shown below; the library holds more. Do not "
+                 "say that something is missing from the library, only that it is not in this "
+                 "part.\n\n")
+    if retrieved.status_q:
+        head += (f"The question is about the owner's status. The entries below were selected by "
+                 f"the system: {retrieved.status_q.describe()}. Read each entry's \"owner status\" "
+                 "line; list them as the answer.\n\n")
     if retrieved.total_entries:
         head += (f"Entries matching the question: about {retrieved.total_entries} in total, "
                  f"only {retrieved.n_entries} shown below. The list is partial.\n\n")
@@ -755,9 +826,18 @@ def more_entries(conn, uid, retrieved: Retrieved, answer: dict) -> list[str]:
     the prompt cap (one more bounded search, same keywords). At most MAX_MORE; [] when none."""
     cited = {str(e) for p in answer.get("parts") or [] for e in p.get("entries") or []}
     out = [str(r["id"]) for r in retrieved.entries.values() if str(r["id"]) not in cited]
-    if retrieved.kw_groups and retrieved.total_entries:
+    if retrieved.status_q and retrieved.total_entries:
+        sq, f = retrieved.status_q, retrieved.filters
+        w, params = queries.entry_filters(
+            f.get("type") or sq.entry_type, None, None, db.is_sqlite(conn),
+            retrieved.kw_groups or None, "or", status=list(sq.statuses), kind=f.get("kind"),
+            collection=f.get("collection"), country=f.get("country"))
+        out += [str(r["id"]) for r in conn.execute(
+            f"SELECT e.id FROM entries e WHERE {w} ORDER BY e.updated_at DESC, e.id DESC "
+            "LIMIT %s", [uid, *params, MAX_MORE + MAX_ENTRIES])]  # fmt: skip
+    elif retrieved.kw_groups and retrieved.total_entries:
         res = queries.search(conn, uid, "", limit=MAX_MORE + MAX_ENTRIES,
-                             groups=retrieved.kw_groups, op="or")
+                             groups=retrieved.kw_groups, op="or", filters=retrieved.filters)
         out += [str(r["id"]) for r in res["entries"]]
     return [i for i in dict.fromkeys(out) if i not in cited][:MAX_MORE]
 

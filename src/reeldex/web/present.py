@@ -141,8 +141,25 @@ def place_kind_label(kind, plural: bool = False) -> str:
     return gettext(labels[1 if plural else 0]) if labels else cap(kind)
 
 
+# The seed kinds (entrykinds.SEEDS) are stored in English and shown translated; a kind the
+# pipeline coined is shown as stored.
+KIND_SEED_LABEL = {
+    "tool": N_("Tool"), "product": N_("Product"), "hardware": N_("Hardware"),
+    "model": N_("Model"), "recipe": N_("Recipe"), "routine": N_("Routine"),
+    "technique": N_("Technique"), "how to": N_("How-to"), "idea": N_("Idea"),
+}  # fmt: skip
+
+
+def kind_name(label, key: str | None = None) -> str:
+    """A kind's label for the UI: seeds translated, others capitalised as stored."""
+    msg = KIND_SEED_LABEL.get(key if key is not None else str(label or "").casefold())
+    return gettext(msg) if msg else cap(label)
+
+
 def entry_kind(e: dict) -> str:
     p = e.get("payload") or {}
+    if e.get("type") != "place" and e.get("kind_label"):
+        return kind_name(e["kind_label"])
     kind = p.get("kind") or p.get("category") or ""
     return place_kind_label(kind) if e.get("type") == "place" else cap(kind)
 
@@ -154,17 +171,32 @@ def entry_meta(e: dict) -> str:
     if e.get("type") == "place":
         where = str(p.get("address") or p.get("city") or "").strip()
         return " · ".join(x for x in (entry_kind(e), where) if x)
+    if e.get("kind_label"):
+        return kind_name(e["kind_label"])
     return cap(p.get("category") or "") or " ".join(str(p.get("summary") or "").split())
 
 
 def entry_type_line(e: dict) -> str:
     kind = entry_kind(e)
     t = type_label(e.get("type", ""))
+    if e.get("type") == "recipe" and e.get("kind_label") and \
+            str(e["kind_label"]).casefold() != "recipe":
+        t = gettext("How-to")  # a how-to of another kind than the food recipe
     return f"{t} · {kind}" if kind and kind.lower() != t.lower() else t
 
 
 def initial(name: str) -> str:
     return (name or "").strip()[:1].upper() or "?"
+
+
+def filesize(n) -> str:
+    """Bytes as a short size: 0 B, 12.3 MB, 1.4 GB (powers of 1024)."""
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{int(n)} B" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return ""
 
 
 def short_date(dt, now: datetime | None = None) -> str:

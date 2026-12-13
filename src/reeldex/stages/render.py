@@ -252,6 +252,8 @@ def entry_fields_md(entry: dict, L: dict) -> list[str]:
             "place": ["name", "alias", "kind", "address", "city", "country"],
             "idea": [], "recipe": ["servings"]}[entry["type"]]  # fmt: skip
     out = [f"- **{L[k]}:** {_clean(p[k])}" for k in keys if p.get(k)]
+    if entry["type"] != "place" and entry.get("kind_label"):  # the entry's kind (entrykinds.py)
+        out.insert(0, f"- **{L['kind']}:** {_clean(entry['kind_label'])}")
     if entry["type"] == "place":
         if p.get("maps_url") and str(p["maps_url"]).startswith("https://"):
             out.append(f"- **{L['maps']}:** [{L['map']}]({p['maps_url']})")
@@ -385,6 +387,9 @@ def render_entry(ctx_conn, vault: Vault, entry_id: uuid.UUID, L: dict) -> list[u
     """Render an entry note and return ids of all sources supporting it."""
     c = ctx_conn
     e = c.execute("SELECT * FROM entries WHERE id = %s", (entry_id,)).fetchone()
+    k = c.execute("SELECT label FROM kinds WHERE id = %s AND user_id = %s",
+                  (e["kind_id"], e["user_id"])).fetchone() if e["kind_id"] else None
+    e["kind_label"] = k["label"] if k else None
     p = e["payload"]
     title = p.get("title") or e["natural_key"]
     rel = vault.name_for(e["type"], entry_id, title)
@@ -404,6 +409,7 @@ def render_entry(ctx_conn, vault: Vault, entry_id: uuid.UUID, L: dict) -> list[u
         f"type: {e['type']}",
         f"natural_key: {yaml_str(e['natural_key'])}",
         f"confidence: {round(e['confidence'] or 0, 2)}",
+        f"status: {e['status']}",
         "sources:",
         *[f"  - {yaml_str(s)}" for s in src_links],
         f"created: {e['created_at'].date().isoformat()}",

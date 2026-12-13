@@ -568,7 +568,7 @@ def carry_over(conn, user_id, source_id, entries: list[EntryModel], ocr: list[di
         name = p.get("name") or p.get("title") or ""
         n = norm(name)
         if len(n) < 6 or any(
-                names_match(name, x) for e in out if e.type == row["type"]
+                names_match(name, x) for e in out if e.stored_type == row["type"]
                 for x in _entry_names(e)):
             continue
         if f" {n} " not in blob and not any(

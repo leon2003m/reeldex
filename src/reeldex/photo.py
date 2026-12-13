@@ -34,6 +34,7 @@ import secrets
 import uuid
 from pathlib import Path
 
+from . import entrykinds
 from .config import Settings
 from .db import is_sqlite
 from .describe import describe_frame, pick_keyframes, store_description
@@ -398,10 +399,15 @@ def assign_photos(conn, settings: Settings, source_id, entries: dict, store=None
     for eid, etype in entries.items():
         if etype not in ("place", "recipe"):
             continue
-        row = conn.execute("SELECT payload FROM entries WHERE id = %s", (eid,)).fetchone()
+        row = conn.execute(
+            "SELECT e.payload, k.label_key FROM entries e "
+            "LEFT JOIN kinds k ON k.id = e.kind_id AND k.user_id = e.user_id "
+            "WHERE e.id = %s", (eid,)).fetchone()
         if row is None:
             continue
         p = row["payload"]
+        if etype == "recipe" and not entrykinds.is_food(row["label_key"], p):
+            continue  # a how-to is no dish: no dish photo search
         cur = p.get("photo_frame_id")
         if cur and conn.execute(
             "SELECT 1 FROM media_assets WHERE id = %s AND kind = 'frame'", (cur,)

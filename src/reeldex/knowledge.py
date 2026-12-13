@@ -6,7 +6,13 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator
 
-ENTRY_TYPES = ("tool", "place", "idea", "recipe")
+# What the model may answer. "howto" is the generalised recipe: ordered steps and an optional list
+# of items (ingredients, materials, equipment) for a routine, method, technique or build guide.
+# It is stored as the type "recipe" (`EntryModel.stored_type`): that type name is the storage
+# name of the how-to shape, so old entries, URLs and keys stay valid and no table is rebuilt.
+# What tells a food recipe from another how-to is the entry's kind (entrykinds.py).
+ENTRY_TYPES = ("tool", "place", "idea", "recipe", "howto")
+STORED_TYPE = {"howto": "recipe"}
 PLACE_KINDS = ("bar", "restaurant", "cafe", "club", "sight", "activity", "shop", "hotel", "other")
 URL_RE = re.compile(r"https?://[^\s<>\"'\\^`{|}]+", re.I)
 
@@ -16,6 +22,7 @@ TYPE_FIELDS: dict[str, tuple[str, ...]] = {
     "place": ("name", "kind", "address", "city", "country", "category", "highlights"),
     "idea": ("description",),
     "recipe": ("servings", "ingredients", "steps"),
+    "howto": ("servings", "ingredients", "steps"),
 }
 
 Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
@@ -85,7 +92,7 @@ def entry_key(entry_type: str, text: str) -> str:
     is not "NET"), and symbols such as + # & (C++ is not C). Idempotent; never empty for a
     non-blank name (a name of nothing but separators keeps its normalize_key form)."""
     base = normalize_key(text)
-    if entry_type not in ("tool", "idea", "recipe"):
+    if entry_type not in ("tool", "idea", "recipe", "howto"):
         return base
     t = base.translate({ord(c): " " for c in _DASHES})
     while True:  # cutting quotes can expose punctuation (`"foo."`): repeat until stable
@@ -210,7 +217,7 @@ class TemplateModel(BaseModel):
 
 
 class EntryModel(BaseModel):
-    type: Literal["tool", "place", "idea", "recipe"]
+    type: Literal["tool", "place", "idea", "recipe", "howto"]
     title: Short = Field(min_length=1)
     summary: Long = Field(min_length=1)
     name: Short = ""
@@ -230,8 +237,8 @@ class EntryModel(BaseModel):
     dates: list[DateModel] = Field(default_factory=list)
     sponsored: bool = False  # supported only by a paid/affiliate promotion: dropped in upsert
     event_type: str = ""  # dated entries: what kind of event, 1-2 words (eventtype.adopt_label)
-    # What sort of thing the entry is, coined freely in 1-2 words. Only kept in the stored
-    # extraction (not in the payload): measured first, see docs/concept-open-kinds.md step 0.
+    # What sort of thing the entry is, coined freely in 1-2 words. Kept in the stored extraction;
+    # entrykinds.assign matches it against the user's kinds and files the entry under one.
     kind_label: str = ""
     templates: list[TemplateModel] = Field(default_factory=list)  # checked against the source
     evidence: list[EvidenceModel] = Field(default_factory=list, max_length=6)
@@ -341,9 +348,14 @@ class EntryModel(BaseModel):
             return min(1.0, max(0.0, float(v)))
         return v
 
+    @property
+    def stored_type(self) -> str:
+        """The `entries.type` this entry is filed under ("howto" is stored as "recipe")."""
+        return STORED_TYPE.get(self.type, self.type)
+
     def natural_name(self) -> str:
         """The string the natural key is derived from."""
-        if self.type in ("idea", "recipe"):
+        if self.type in ("idea", "recipe", "howto"):
             return self.title
         return self.name or self.title
 

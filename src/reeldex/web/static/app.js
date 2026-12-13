@@ -268,11 +268,18 @@
   }); });
 
   // ---- live search page ------------------------------------------------------------------
+  // The filter selects belong to the search form (form="search-form"), so FormData has them too.
   var sform = $("form[data-live-search]");
   var results = $("#search-results");
   if (sform && results && typeof fetch === "function") {
     var sinput = sform.querySelector("input[name=q]");
     var st = null, sctl = null, sseq = 0;
+    function searchParams(q) {
+      var p = new URLSearchParams(new FormData(sform));
+      p.set("q", q);
+      Array.from(p.keys()).forEach(function (k) { if (!p.get(k)) p.delete(k); });
+      return p;
+    }
     sform.addEventListener("submit", function () { clearTimeout(st); sseq++; });
     sinput.addEventListener("input", function () {
       clearTimeout(st);
@@ -286,12 +293,20 @@
       }
       st = setTimeout(function () { runSearch(q); }, DELAY_MS);
     });
+    $$("select[data-facet][form=search-form]").forEach(function (sel) {
+      sel.addEventListener("change", function () {
+        var q = sinput.value.trim();
+        if (q.length >= MIN_CHARS) { clearTimeout(st); runSearch(q); }
+        else { var p = searchParams(q); p.delete("q"); history.replaceState(history.state, "", "/search" + (p.toString() ? "?" + p.toString() : "") ); }
+      });
+    });
     function runSearch(q) {
       if (sctl) sctl.abort();
       sctl = typeof AbortController === "function" ? new AbortController() : null;
       var mine = ++sseq;
       results.classList.add("loading");
-      fetch("/search/fragment?q=" + encodeURIComponent(q), {
+      var qs = searchParams(q).toString();
+      fetch("/search/fragment?" + qs, {
         credentials: "same-origin", headers: { Accept: "text/html" }, signal: sctl ? sctl.signal : undefined,
       })
         .then(function (r) { if (!r.ok) throw new Error("status " + r.status); return r.text(); })
@@ -301,7 +316,7 @@
           results.classList.remove("loading");
           settle(results);
           fadeImages(results);
-          history.replaceState(history.state, "", "/search?q=" + encodeURIComponent(q));
+          history.replaceState(history.state, "", "/search?" + qs);
         })
         .catch(function (err) {
           if (mine !== sseq || (err && err.name === "AbortError")) return;

@@ -24,6 +24,16 @@
   {% endif %}
   {% if src.error %}<p class="err-box">{{ src.error }}</p>{% endif %}
   {% if src.summary %}<p class="summary">{{ src.summary }}</p>{% endif %}
+  {% if video %}
+  <div class="player" id="video">
+    <video id="player" data-player controls preload="metadata" playsinline src="/media/video/{{ src.id }}"></video>
+    <form method="post" action="/sources/{{ src.id }}/keep" class="keep-form">
+      <input type="hidden" name="keep" value="{{ '0' if video.keep else '1' }}">
+      <button type="submit" class="btn" aria-pressed="{{ 'true' if video.keep else 'false' }}">{{ _("Video kept") if video.keep else _("Keep video") }}</button>
+      <span class="faint">{% if video.keep %}{{ _("This video is never deleted.") }}{% elif video.expires_at %}{{ _("The video file is deleted on %(date)s unless you keep it.", date=video.expires_at | short_date) }}{% endif %}</span>
+    </form>
+  </div>
+  {% endif %}
   {% if kind == 'bookmark' %}<p class="faint bookmark-note">{% if bookmark_reason == 'reddit_unavailable' %}{{ _("Only the link was saved. No Reddit source had this post yet; reprocess it later.") }}{% elif bookmark_reason == 'login' %}{{ _("Only the link was saved. This site asks for a login before it shows the post.") }}{% else %}{{ _("Only the link was saved. Its content could not be read.") }}{% endif %}</p>{% endif %}
 
   {% if notes %}<h2 class="label">{{ _("My notes") }}</h2>
@@ -47,7 +57,7 @@
   {% if sponsor_segments %}<h2 class="label">{{ _("Sponsor segments") }}</h2>
   <p class="faint">{{ _("Ignored when extracting entries.") }}</p>
   <ul class="plain">{% for s in sponsor_segments %}{% set link = video_at(src.url, src.platform, s.start) %}
-    <li>{{ s.category }}: {% if link %}<a href="{{ link }}" target="_blank" rel="noopener noreferrer nofollow">{{ s.start | ts }}</a>{% else %}{{ s.start | ts }}{% endif %} &ndash; {{ s.end | ts }}</li>{% endfor %}</ul>{% endif %}
+    <li>{{ s.category }}: {% if link or video %}<a href="{{ link or '#video' }}"{% if video %} data-seek="{{ s.start }}"{% endif %}{% if link %} target="_blank" rel="noopener noreferrer nofollow"{% endif %}>{{ s.start | ts }}</a>{% else %}{{ s.start | ts }}{% endif %} &ndash; {{ s.end | ts }}</li>{% endfor %}</ul>{% endif %}
 
   {% if segs and kind in ('article', 'thread') %}
   <details class="transcript-box" open>
@@ -60,7 +70,7 @@
     <div class="transcript">
     {% for s in segs %}{% set link = video_at(src.url, src.platform, s.start) %}
       <div class="quote{{ ' sponsor' if s.sponsor }}{{ ' on' if s.on }}"{% if s.on %} id="seg-on"{% endif %}>
-        <span class="when">{% if link %}<a class="chip" href="{{ link }}" target="_blank" rel="noopener noreferrer nofollow">{{ s.start | ts }}</a>{% else %}<span class="chip">{{ s.start | ts }}</span>{% endif %}</span>
+        <span class="when">{% if (link or video) and s.start is not none %}<a class="chip" href="{{ link or '#video' }}"{% if video %} data-seek="{{ s.start }}"{% endif %}{% if link %} target="_blank" rel="noopener noreferrer nofollow"{% endif %}>{{ s.start | ts }}</a>{% else %}<span class="chip">{{ s.start | ts }}</span>{% endif %}</span>
         <p>{{ s.text }}</p>
       </div>
     {% endfor %}
@@ -85,7 +95,7 @@
   </table>
 </article>
 {% endblock %}
-{% block scripts %}{% if places %}
+{% block scripts %}{% if video %}<script src="{{ static_url('player.js') }}" defer></script>{% endif %}{% if places %}
 <script src="{{ static_url('vendor/maplibre-gl-csp.js') }}"></script>
 <script src="{{ static_url('vendor/pmtiles.js') }}"></script>
 <script src="{{ static_url('vendor/basemaps.js') }}"></script>

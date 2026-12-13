@@ -1,6 +1,53 @@
 # Concept: kinds that grow with the library
 
-Status: proposal (2026-11-10). Nothing here is built yet.
+Status: steps 0, 1 and 2 are built (see "Built so far"). Steps 3 and 4 are still a proposal.
+
+## Built so far
+
+- Step 0: the extraction names a `kind_label` for every entry. `reeldex extract-eval` counts the
+  labels per run ("kind: ..." rows), so the labels can be measured.
+- Step 1: the model may answer the type "howto" (steps, plus items such as materials or exercises
+  with amounts). It is stored as the type "recipe", which is the storage name of the how-to shape:
+  old entries, recipe URLs and the recipe tools stay as they are, and no table is rebuilt. A food
+  recipe is a how-to of the kind "recipe" and keeps the recipe tools. Another how-to shows its
+  steps and items without them.
+- Step 2: the table `kinds` holds the kinds of each user (label, shape). Every user has the seed
+  kinds. `entrykinds.py` matches a coined label against the user's kinds in code (case, accents,
+  plural, one-letter spelling slips, German and English synonyms of the seeds) and then, for the
+  user's own kinds, with one short model question. A kind never changes the shape. A user has
+  at most 40 active kinds. Old entries were filed under the seed kind of their type by the
+  migration. A label that matches nothing does not become a kind at once (see "Recurrence gate").
+- The entries list filters by kind (`/entries?kind=<key>`). The kind shows in list rows, on the
+  entry page and in the vault note.
+- Not built yet: proposal cards, the owner's accept or decline, extra fields. Until then a kind
+  becomes active by itself when a second entry proposes it.
+
+## Recurrence gate
+
+The extraction coins very specific labels ("AI coding tool", "RAID controller"). On a real
+library, each label became a kind at once. After about 30 entries the limit of 40 was full of
+kinds with one entry, and later entries fell back to the default kind.
+
+Now:
+
+1. The label is matched in code against the active kinds of the same shape. If it has no match,
+   the code drops the leading words one at a time and tries again ("AI coding tool", "coding
+   tool", "tool"). This is the head-noun match. The synonyms still apply: "mobile app" is a
+   "tool". The model synonym question comes after this step.
+2. If nothing matches, the label is stored as a **pending kind**. A pending kind is not a kind
+   yet. It does not count toward the limit of 40. The kind list, the filters, the Search and Ask
+   facets, the export, the vault note and the model synonym list do not show it. A user has at
+   most 200 pending kinds. Beyond that, a new label is not stored.
+3. The entry gets the default kind of its shape and remembers the pending kind it proposed.
+4. When a later entry of the same user and shape proposes a label that matches the pending kind
+   (same rules, head noun included), the kind becomes active. Then every entry that proposed it
+   and still has the default kind moves to it. An entry that got another kind since stays as it
+   is.
+5. If the limit of 40 is full, the kind stays pending and the entries keep the default kind.
+
+Migration 0041 (Postgres) and 0014 (SQLite) apply the same rule to old data: a coined kind with
+exactly one entry becomes pending, and its entry moves to the default kind. Seed kinds stay
+active.
 
 ## Problem
 

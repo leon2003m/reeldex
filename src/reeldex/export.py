@@ -83,7 +83,7 @@ def _value(v) -> str:
 def _entries_text(conn: psycopg.Connection, sid: uuid.UUID) -> str:
     entries = conn.execute(
         "SELECT e.id, e.type, e.natural_key, e.payload, e.confidence, e.lat, e.geo_label, "
-        "e.geo_confidence FROM entries e "
+        "e.geo_confidence, e.status FROM entries e "
         "WHERE e.id IN (SELECT entry_id FROM evidence WHERE source_id = %s) "
         "ORDER BY e.created_at, e.id",
         (sid,),
@@ -106,6 +106,8 @@ def _entries_text(conn: psycopg.Connection, sid: uuid.UUID) -> str:
             out.append(f"geocoded location: {e['geo_label']}{city}")
         if e["confidence"] is not None:
             out.append(f"confidence: {e['confidence']:.2f}")
+        if e["status"] != "new":  # the owner's triage state (tool: tried, place: visited, ...)
+            out.append(f"owner status: {e['status']}")
         ev = conn.execute(
             "SELECT t_start, t_end, quote, confidence FROM evidence "
             "WHERE entry_id = %s AND source_id = %s ORDER BY t_start NULLS LAST, id",

@@ -126,6 +126,15 @@ def reprocess(conn: psycopg.Connection, settings: Settings, source: dict,
             f"{source['ref']} failed at {blocked[0]}; reprocess with --from {blocked[0]} "
             f"(or earlier)"
         )
+    if STAGE_ORDER.index("fetch") < idx <= STAGE_ORDER.index("media") and conn.execute(
+        "SELECT 1 FROM media_assets WHERE source_id = %s AND kind = 'video' "
+        "AND deleted_at IS NOT NULL", (sid,)).fetchone():
+        # the media stage reads the video file: after the expiry sweep only a fresh fetch helps
+        again = ("upload the file again" if fresh["platform"] == "file"
+                 else "reprocess from 'fetch' to download it again")
+        raise ReprocessError(
+            f"{source['ref']}: the stored video expired and was deleted; {again}"
+        )
     first = next((st for st in STAGE_ORDER[idx:] if st in REGISTRY), None)
     if first is None:
         raise ReprocessError(f"no registered stage at or after {from_stage!r}")

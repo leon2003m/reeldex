@@ -77,6 +77,13 @@
     <a class="ctx-row sub" href="/entries?type={{ t }}&amp;category={{ c | urlencode }}"{% if category | default('') == c %} aria-current="page"{% endif %}><span class="lbl">{{ c | category_label(t) }}</span><span class="n">{{ cn }}</span></a>
     {% endfor %}{% endif %}
     {% endfor %}
+    {% if sh.get('estatus', {}).keys() | reject('equalto', 'new') | list %}
+    <p class="ctx-label">{{ _("Status") }}</p>
+    <a class="ctx-row" href="{{ qurl('/entries', type=typ, category=category | default('')) }}"{% if not estatus | default('') %} aria-current="page"{% endif %}><span class="lbl">{{ _("Any status") }}</span></a>
+    {% for st, text in entry_status_options(typ) %}{% if sh.estatus.get(st) %}
+    <a class="ctx-row" href="{{ qurl('/entries', type=typ, category=category | default(''), status=st) }}"{% if estatus | default('') == st %} aria-current="page"{% endif %}><span class="lbl">{{ text }}</span><span class="n">{{ sh.estatus[st] }}</span></a>
+    {% endif %}{% endfor %}
+    {% endif %}
   {% elif nav == 'map' and sh %}
     <p class="ctx-label">{{ _("Categories") }}</p>
     <a class="ctx-row" href="/map"{% if not category | default('') %} aria-current="page"{% endif %}><span class="lbl">{{ _("All places") }}</span><span class="n">{{ sh.places }}</span></a>

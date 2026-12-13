@@ -115,6 +115,18 @@ window.reeldexPane.define(function (pane) {
     return box;
   }
 
+  // the filter selects above the composer: {name: value} of the chosen ones, and their texts
+  var facets = Array.prototype.slice.call(pane.querySelectorAll("#ask-facets select[data-facet]"));
+  function chosen() {
+    var f = {}, names = [];
+    facets.forEach(function (sel) {
+      if (!sel.value) return;
+      f[sel.name] = sel.value;
+      names.push(sel.options[sel.selectedIndex].getAttribute("data-text") || sel.value);
+    });
+    return { filters: f, names: names };
+  }
+
   // retry: the server answers the last stored question; again: the question is already on screen
   function send(text, retry, again) {
     var empty = thread.querySelector("#ask-empty, [data-pid=ask-empty]");
@@ -123,6 +135,12 @@ window.reeldexPane.define(function (pane) {
     if (!again) {
       var u = mk("div", "ask-msg user enter");
       u.appendChild(mk("p", "", text));
+      var names = chosen().names;
+      if (names.length) {
+        var fl = mk("p", "ask-filters");
+        names.forEach(function (n) { fl.appendChild(mk("span", "ask-fchip", n)); });
+        u.appendChild(fl);
+      }
       thread.appendChild(u);
       lastQuestion = text;
       // The stored "pending" belongs to an earlier question; the server confirms this one with
@@ -138,7 +156,7 @@ window.reeldexPane.define(function (pane) {
       return fetch(root.dataset.sendUrl, {
         method: "POST", credentials: "same-origin", signal: signal,
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ text: text, chat_id: chatId, retry: !!retry }),
+        body: JSON.stringify({ text: text, chat_id: chatId, retry: !!retry, filters: chosen().filters }),
       });
     });
   }

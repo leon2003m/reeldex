@@ -89,7 +89,9 @@ def merge_entries(
     Evidence, own images, automatic photo, dates and notes move to the kept entry. The payload is
     merged like a re-run does (kept wins, gaps filled, lists unioned), confidence is the maximum,
     a manual location of the kept entry stays and otherwise a better one is taken, the cover
-    stays if set. Natural keys (and aliases) of the merged entries become aliases of the kept one.
+    stays if set. The status of the kept entry stays unless it is `new` (then the first merged
+    entry's status that is not `new` is taken). Natural keys (and aliases) of the merged entries
+    become aliases of the kept one.
     Their vault notes are handled as in `remove_entries` (`defer_files` likewise); the merged
     entries are not recorded in `removed_entries`. The jobs `render` and `memory` of the affected
     sources are queued again.
@@ -110,6 +112,7 @@ def merge_entries(
             r["id"]: r
             for r in conn.execute(
                 "SELECT id, user_id, type, natural_key, payload, confidence, cover_image_id, "
+                "status, "
                 f"{', '.join(_GEO)} FROM entries WHERE id = ANY(%s) "  # noqa: S608
                 "ORDER BY id FOR UPDATE",
                 (all_ids,),
@@ -195,6 +198,11 @@ def merge_entries(
             f"UPDATE entries SET {', '.join(f'{c} = %s' for c in _GEO)} WHERE id = %s",  # noqa: S608
             [*(geo[c] for c in _GEO), keep_id],
         )
+    # status: the kept entry's wins; only a still-`new` one takes the status of a merged entry
+    # (the first one that is not `new`, in the order given), so triage work is never lost
+    status = kept["status"]
+    if status == "new":
+        status = next((r["status"] for r in merged if r["status"] != "new"), "new")
     cover = kept["cover_image_id"] or next(
         (r["cover_image_id"] for r in merged if r["cover_image_id"]), None
     )
@@ -232,9 +240,9 @@ def merge_entries(
             (user_id, kept["type"], k, keep_id),
         )
     conn.execute(
-        "UPDATE entries SET payload = %s, confidence = %s, cover_image_id = %s, "
+        "UPDATE entries SET payload = %s, confidence = %s, cover_image_id = %s, status = %s, "
         "updated_at = now() WHERE id = %s",
-        (Jsonb(payload), conf, cover, keep_id),
+        (Jsonb(payload), conf, cover, status, keep_id),
     )
     if vec is not None:
         conn.execute("UPDATE entries SET embedding = %s::vector WHERE id = %s",

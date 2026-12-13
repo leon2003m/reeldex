@@ -120,8 +120,8 @@ one entry per step, and never a second entry that restates a tool of the same vi
 A video whose subject is a single thing without a proper name (an outfit, a trick, a setup) still
 yields one "idea" entry that describes it.
 Entry types:
-- "tool": a tool, app, skill, software, library, product or technique (fields: name, category,
-  url). Software, products and techniques only.
+- "tool": a tool, app, skill, software, library or product (fields: name, category, url).
+  Software and products only; a technique, method or routine is a "howto".
 - "place": a real venue or location (fields: name, kind, address, city, country, summary,
   highlights; use "" for unknown parts; no coordinates).
   * kind is exactly one of: bar, restaurant, cafe, club, sight, activity, shop, hotel, other.
@@ -143,6 +143,11 @@ Entry types:
   unknown). For quantities prefer the on-screen text (OCR, frame descriptions) over speech,
   which is often misheard. A video that only shows or reviews
   what a venue serves yields no recipe, however appetising the dish.
+- "howto": steps that a video teaches for something other than cooking: a workout or routine, a
+  method or technique, a DIY build, a setup or install guide (fields: title, summary, servings,
+  ingredients, steps; "servings" is ""). "steps" are short imperative sentences in order, with all
+  exercises or stages. "ingredients" lists the items needed (materials, equipment, exercises with
+  sets and reps) as {{"item", "amount"}}, [] if the video names none.
 Use empty lists / "" for fields that do not apply to the entry type.
 
 Dates (any entry type, in practice mostly places such as a Christmas market, a festival, a pop-up
@@ -186,9 +191,10 @@ or the on-screen text shows a name or a number, use that spelling and that value
 transcript's. Copy proper names exactly as they are written there and never "correct" them. A
 detail that only the transcript carries and that makes no sense (a word that is no word, an
 absurd price) is left out rather than stored as a fact.
-"kind_label": for every entry, what sort of thing it is in one or two everyday words, named from
-the entry alone (for example "command-line tool", "workout routine", "research paper", "cocktail
-bar", "prompting method"). Not the name of the entry and not one of the entry types.
+"kind_label": for every entry, what sort of thing it is in one or two everyday words in
+{label_lang}, named from the entry alone (for example "command-line tool", "workout routine",
+"research paper", "cocktail bar", "prompting method"). Not the name of the entry and not one of
+the entry types.
 
 "templates": text the viewer may want to copy as is: a prompt, a terminal command, a config
 snippet or a message template that the video shows on screen, that the caption contains, or that

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, avatar, voice_button, voice_msg %}
+{% from "macros.html" import icon, avatar, voice_button, voice_msg, facet_selects %}
 {% block title %}{{ chat.title ~ ' - ' if chat }}{{ _("Ask") }} - reeldex{% endblock %}
 {% block view %}ask{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ static_url('vendor/maplibre-gl.css') }}">
@@ -31,7 +31,7 @@
         </div>
         {% endif %}
         {% for m in thread %}
-          {% if m.role == 'user' %}<div class="ask-msg user"><p>{{ m.text }}</p></div>
+          {% if m.role == 'user' %}<div class="ask-msg user"><p>{{ m.text }}</p>{% if m.filters %}<p class="ask-filters">{% for t in m.filters %}<span class="ask-fchip">{{ t }}</span>{% endfor %}</p>{% endif %}</div>
           {% else %}{% set v = m.view %}{% set follow = loop.last %}{% include "_ask_message.html" %}{% endif %}
         {% endfor %}
         {% if running %}<div class="ask-state loading"><p class="ask-loading">{{ _("Looking through your library…") }}</p></div>{% endif %}
@@ -40,6 +40,7 @@
     </div>
     <div class="ask-composer">
       {{ voice_msg('ask-input') }}
+      <div class="ask-facets" id="ask-facets" role="group" aria-label="{{ _('Filters') }}">{{ facet_selects(fopts, {}) }}</div>
       <form class="ask-box" id="ask-form" action="/ask/send" method="post">
         <textarea id="ask-input" name="text" rows="1" maxlength="{{ max_question }}" placeholder="{{ _('Ask about your library') }}" aria-label="{{ _('Your question') }}" autocomplete="off"></textarea>
         {{ voice_button('ask-input') }}

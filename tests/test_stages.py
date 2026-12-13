@@ -37,10 +37,8 @@ def test_local_file_end_to_end_media(conn, settings, test_video):
     for a in assets:
         assert not a["path"].startswith("/") and ".." not in a["path"]
         assert (root / a["path"]).is_file()
-    video = next(a for a in assets if a["kind"] == "video")
-    days = (video["expires_at"] - src["created_at"]).days
-    assert 89 <= days <= 90
-    assert all(a["expires_at"] is None for a in assets if a["kind"] != "video")
+    # A local file has no origin URL to fetch again, so its video never expires.
+    assert all(a["expires_at"] is None for a in assets)
 
     audio = next(a for a in assets if a["kind"] == "audio")
     with wave.open(str(root / audio["path"])) as w:

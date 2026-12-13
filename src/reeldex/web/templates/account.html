@@ -10,6 +10,12 @@
 
   <p class="acct-src"><a href="/source">{{ _("Source code (AGPL-3.0)") }}</a></p>
 
+  <div class="disk-card" id="storage">
+    <h2>{{ _("Storage") }}</h2>
+    <p>{{ ngettext("%(n)s stored video uses %(size)s.", "%(n)s stored videos use %(size)s.", disk.videos, size=disk.bytes | filesize) }}{% if disk.kept %} {{ ngettext("%(n)s is kept.", "%(n)s are kept.", disk.kept) }}{% endif %}</p>
+    <p class="faint">{% if retention_days > 0 %}{{ ngettext("Video files are deleted %(n)s day after saving unless you keep them. Transcripts, frames and entries stay.", "Video files are deleted %(n)s days after saving unless you keep them. Transcripts, frames and entries stay.", retention_days) }}{% else %}{{ _("Video files are not deleted.") }}{% endif %}</p>
+  </div>
+
   {% if calendar %}
   <div class="cal-card" id="calendar">
     <h2>{{ _("Calendar") }}</h2>

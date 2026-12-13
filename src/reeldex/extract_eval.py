@@ -23,7 +23,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from . import evalkit, export
+from . import entrykinds, evalkit, export
 from .config import get_settings
 from .kinds import BOOKMARK, source_kind
 from .stages.base import StageContext
@@ -44,6 +44,17 @@ def norm_url(u) -> str:
     return norm(re.sub(r"^\s*(?:https?://)?(?:www\.)?", "", str(u or ""), flags=re.I).rstrip("/"))
 
 
+def kind_of(e: dict) -> str:
+    """The kind label the model coined for an entry, folded as the registry would
+    (entrykinds.key_of); "(none)" when it gave none, "(unusable)" when the registry would reject
+    it. Places have no kind row: their label is still reported, for the measurement."""
+    raw = e.get("kind_label")
+    if not isinstance(raw, str) or not raw.strip():
+        return "(none)"
+    label = entrykinds.normalise(raw)
+    return entrykinds.key_of(label) if label else "(unusable)"
+
+
 def label(e: dict) -> str:
     return str(e.get("name") or e.get("title") or "").strip()
 
@@ -62,6 +73,7 @@ def metrics(result: dict | None, hay: str, links: list[str]) -> dict:
     m = dict.fromkeys(COUNTS, 0)
     m["entries"] = len(entries)
     m["by_type"] = dict(Counter(str(e.get("type")) for e in entries))
+    m["by_kind"] = dict(Counter(kind_of(e) for e in entries))  # the coined labels, folded
     names: Counter = Counter()
     for e in entries:
         wanted = [norm(e.get("title")), norm(e.get("name"))]
@@ -88,6 +100,7 @@ def metrics(result: dict | None, hay: str, links: list[str]) -> dict:
 def total(ms: list[dict]) -> dict:
     t = {k: sum(m[k] for m in ms) for k in [*COUNTS, "source_summary_short"]}
     t["by_type"] = dict(sum((Counter(m["by_type"]) for m in ms), Counter()))
+    t["by_kind"] = dict(sum((Counter(m.get("by_kind") or {}) for m in ms), Counter()))
     return t
 
 
@@ -171,6 +184,10 @@ def metric_table(cols: dict[str, dict]) -> list[str]:
     for t in types:
         lines.append(f"| type: {t} | " + " | ".join(str(cols[n]["by_type"].get(t, 0))
                                                   for n in names) + " |")
+    kinds = sorted({k for c in cols.values() for k in c.get("by_kind") or {}})
+    for k in kinds:
+        lines.append(f"| kind: {k} | " + " | ".join(str((cols[n].get("by_kind") or {}).get(k, 0))
+                                                   for n in names) + " |")
     return lines
 
 

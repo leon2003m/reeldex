@@ -20,7 +20,7 @@
 {% endmacro %}
 
 {% block reading %}
-{% set back = qurl('/entries', type=type, category=category, sort=sort) %}
+{% set back = qurl('/entries', type=type, category=category, kind=kind, sort=sort, status=estatus) %}
 <a class="back" href="{{ back }}">{{ icon('back') }}{{ heading }}</a>
 {% set photo = p | photo_url(true) %}
 {% set hl = p.highlights | as_list | dedupe %}
@@ -55,12 +55,13 @@
     {% include "_entry_website.html" %}
     {% include "_entry_location.html" %}
     {% endif %}
-    {% if e.type == 'recipe' %}<div class="actions"><a class="btn" href="/entries/{{ e.id }}/card">{{ _("Share card") }}</a></div>{% endif %}
+    {% if e.type == 'recipe' and rv and rv.tools %}<div class="actions"><a class="btn" href="/entries/{{ e.id }}/card">{{ _("Share card") }}</a></div>{% endif %}
     {% include "_entry_collections.html" %}
     {% if rv %}
-    {% if rv.v.servings %}<p class="address">{# "4 Portionen" from the recipe is shown as it is, a bare number gets the label #}{{ ngettext("Serves %(n)s", "Serves %(n)s", rv.v.servings | int(0)) if (rv.v.servings | string | trim) == ((rv.v.servings | string | trim) | int(0) | string) else rv.v.servings }}</p>{% endif %}
+    {% if rv.tools and rv.v.servings %}<p class="address">{# "4 Portionen" from the recipe is shown as it is, a bare number gets the label #}{{ ngettext("Serves %(n)s", "Serves %(n)s", rv.v.servings | int(0)) if (rv.v.servings | string | trim) == ((rv.v.servings | string | trim) | int(0) | string) else rv.v.servings }}</p>{% endif %}
     {% if rv.v.summary %}<p class="summary">{{ rv.v.summary }}</p>{% endif %}
     {% elif p.summary %}<p class="summary">{{ p.summary }}</p>{% endif %}
+    {% include "_entry_status.html" %}
     {% include "_entry_dates.html" %}
     {% include "_entry_templates.html" %}
     {% set note_action = '/entries/' ~ e.id ~ '/note' %}{% set note_label = _("My note") %}
@@ -68,12 +69,13 @@
     {% if hl %}<h2 class="label">{{ _("Highlights") }}</h2>
     <ul class="hl-grid">{% for h in hl %}<li>{{ h }}</li>{% endfor %}</ul>{% endif %}
     {% if rv %}
-    {% include "_recipe_tools.html" %}{# below dates and note: those are the owner's, the tools only change the view #}
-    {% if rv.v.ingredients %}<h2 class="label ing-head">{{ _("Ingredients") }}</h2>
+    {% if rv.tools %}{% include "_recipe_tools.html" %}{% endif %}{# below dates and note: those are the owner's, the tools only change the view #}
+    {% if rv.v.ingredients %}<h2 class="label ing-head">{{ _("Ingredients") if rv.tools else _("Items") }}</h2>
     <ul class="hl-grid ingredients">{% for i in rv.v.ingredients %}<li><span class="amt">{{ i.amount }}{% if i.orig %}<span class="orig">{{ _("orig. %(a)s", a=i.orig) }}</span>{% endif %}</span>{{ i.item }}</li>{% endfor %}</ul>{% endif %}
     {% if rv.v.steps %}<h2 class="label">{{ _("Steps") }}</h2><ol class="steps">{% for s in rv.v.steps %}<li><span class="num">{{ loop.index }}</span><span>{{ s }}</span></li>{% endfor %}</ol>{% endif %}
     {% endif %}
     {% include "_entry_images.html" %}
+    {% if srcs == 0 and e.status != 'new' %}<p class="provenance"><span class="no-src" title="{{ _('No sources left: the status keeps this entry.') }}">{{ _("0 sources") }}</span></p>{% endif %}
     {% if groups %}
     <h2 class="label">{{ ngettext('From %(n)s video', 'From %(n)s videos', srcs) }}</h2>
     {% for g in groups %}{% set ct = g | source_title %}
@@ -96,12 +98,13 @@
   {% include "_auto_credit.html" %}{% endif %}
   {% if p.summary %}<p class="summary">{{ p.summary }}</p>{% endif %}
   {% if p.description and p.description != p.summary %}<p class="description">{{ p.description }}</p>{% endif %}
-  {% include "_entry_dates.html" %}
+  {% include "_entry_status.html" %}
+    {% include "_entry_dates.html" %}
   {% include "_entry_templates.html" %}
   {% set note_action = '/entries/' ~ e.id ~ '/note' %}{% set note_label = _("My note") %}
   {% include "_owner_note.html" %}
   {% if p.url | safe_url %}<p class="provenance">{{ ext_link(p.url, p.url) }}</p>{% endif %}
-  <p class="provenance">{{ ngettext('From %(n)s video', 'From %(n)s videos', srcs) }}{% if e.confidence is not none %} &middot; {{ _('%(pct)s%% confidence', pct='%.0f' | format(e.confidence * 100)) }}{% endif %}</p>
+  <p class="provenance">{{ ngettext('From %(n)s video', 'From %(n)s videos', srcs) }}{% if srcs == 0 and e.status != 'new' %} &middot; <span class="no-src" title="{{ _('No sources left: the status keeps this entry.') }}">{{ _("0 sources") }}</span>{% endif %}{% if e.confidence is not none %} &middot; {{ _('%(pct)s%% confidence', pct='%.0f' | format(e.confidence * 100)) }}{% endif %}</p>
   {% include "_entry_images.html" %}
   <h2 class="label">{{ _("Evidence") }}</h2>
   {% for g in groups %}{% set ct = g | source_title %}

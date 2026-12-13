@@ -1,15 +1,24 @@
 {% from "macros.html" import list_head, entry_select_bar with context %}
 {% set heading = (type | type_label(true)) if type else _('Entries') %}
 <section class="list" aria-label="{{ heading }}" data-select-max="100" data-select-kind="entries" data-merge-url="/entries/merge" data-delete-url="/entries/delete" data-reindex-url="/entries/reindex" data-after-url="/entries">
-  {{ list_head(heading, total, qurl('/entries', type=type, category=category), sort, 'p' if selected else 'h1', select=true) }}
+  {{ list_head(heading, total, qurl('/entries', type=type, category=category, kind=kind, status=estatus), sort, 'p' if selected else 'h1', select=true) }}
   {% include "_progress.html" %}
   {% set placeholder = _('Filter by name, kind or street') %}{% set action = '/entries' %}{% set fragment = '/entries/fragment' %}
-  {% set hidden = {'type': type, 'category': category, 'sort': sort} %}
+  {% set hidden = {'type': type, 'category': category, 'kind': kind, 'sort': sort, 'status': estatus} %}
   {% include "_filter.html" %}
   <nav class="tabs" aria-label="{{ _('Entry types') }}">
-    <a href="/entries"{% if not type %} aria-current="page"{% endif %}>{{ _("All") }} <span class="n">{{ shell.entries }}</span></a>
-    {% for t in TYPES %}{% set n = shell.types.get(t, 0) %}<a href="/entries?type={{ t }}"{% if type == t %} aria-current="page"{% endif %}{% if not n %} class="zero"{% endif %}>{{ t | type_label(true) }} <span class="n">{{ n }}</span></a>{% endfor %}
+    <a href="{{ qurl('/entries', status=estatus) }}"{% if not type %} aria-current="page"{% endif %}>{{ _("All") }} <span class="n">{{ shell.entries }}</span></a>
+    {% for t in TYPES %}{% set n = shell.types.get(t, 0) %}<a href="{{ qurl('/entries', type=t, status=estatus) }}"{% if type == t %} aria-current="page"{% endif %}{% if not n %} class="zero"{% endif %}>{{ t | type_label(true) }} <span class="n">{{ n }}</span></a>{% endfor %}
   </nav>
+  {% if kinds %}<nav class="tabs kinds" aria-label="{{ _('Entry kinds') }}">
+    {% for k in kinds %}{% if loop.index <= 12 or kind == k.key %}<a href="{{ qurl('/entries', type=type, kind=k.key, status=estatus) }}"{% if kind == k.key %} aria-current="page"{% endif %}>{{ k.label | kind_name(k.key) }} <span class="n">{{ k.n }}</span></a>{% endif %}{% endfor %}
+  </nav>{% endif %}
+  {% if shell.estatus.keys() | reject('equalto', 'new') | list %}
+  <nav class="tabs sub" aria-label="{{ _('Status') }}">
+    <a href="{{ qurl('/entries', type=type, category=category, sort=sort, kind=kind) }}"{% if not estatus %} aria-current="page"{% endif %}>{{ _("Any status") }}</a>
+    {% for st, text in entry_status_options(type) %}{% if shell.estatus.get(st) %}<a href="{{ qurl('/entries', type=type, category=category, sort=sort, kind=kind, status=st) }}"{% if estatus == st %} aria-current="page"{% endif %}>{{ text }} <span class="n">{{ shell.estatus[st] }}</span></a>{% endif %}{% endfor %}
+  </nav>
+  {% endif %}
   <div class="list-scroll" id="list-body" data-selected="{{ selected }}">
     {% include "_entry_list.html" %}
   </div>

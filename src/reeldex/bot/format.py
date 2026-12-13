@@ -2,6 +2,7 @@
 
 import re
 
+from ..entrykinds import is_food
 from ..geocode import is_pin, osm_url
 from ..urls import URL_RE
 
@@ -9,8 +10,9 @@ REACT_PENDING = "⏳"  # hourglass
 REACT_DONE = "✅"
 REACT_FAILED = "❌"
 TYPE_EMOJI = {"tool": "\U0001f6e0️", "place": "\U0001f4cd", "idea": "\U0001f4a1",
-              "recipe": "\U0001f373"}  # fmt: skip
-TYPE_LABEL = {"tool": "Tools", "place": "Places", "idea": "Ideas", "recipe": "Recipes"}
+              "recipe": "\U0001f373", "howto": "\U0001f4d6"}  # fmt: skip
+TYPE_LABEL = {"tool": "Tools", "place": "Places", "idea": "Ideas", "recipe": "Recipes",
+              "howto": "How-tos"}
 BULLET = "•"
 
 MAX_ENTRIES = 30
@@ -110,17 +112,26 @@ def parse_remove(text: str) -> list[int] | None:
     return nums[:MAX_REMOVE]
 
 
+def group_of(e: dict) -> str:
+    """Display group of an entry: its type, but a recipe-type entry that is no food recipe (a
+    how-to) is its own group."""
+    t = e.get("type") or ""
+    if t == "recipe" and not is_food(e.get("kind_key"), e.get("payload")):
+        return "howto"
+    return t
+
+
 def numbered_entries(entries: list[dict]) -> list[dict]:
     """The entries as format_done lists them, in display order. The number shown to the user is
     the 1-based position in this list."""
     shown = entries[:MAX_ENTRIES]
-    order = list(TYPE_LABEL) + sorted({e.get("type") or "" for e in shown} - set(TYPE_LABEL))
-    return [e for t in order for e in shown if (e.get("type") or "") == t]
+    order = list(TYPE_LABEL) + sorted({group_of(e) for e in shown} - set(TYPE_LABEL))
+    return [e for t in order for e in shown if group_of(e) == t]
 
 
 def _entry_lines(n: int, e: dict) -> list[str]:
     p = e.get("payload") or {}
-    t = e.get("type") or ""
+    t = group_of(e)
     head = f"{n}. {_clip(p.get('title') or e.get('natural_key'), 120)}"
     if t == "place" and p.get("kind") and p["kind"] != "other":
         head += f" [{_clip(p['kind'], 20)}]"
@@ -162,9 +173,9 @@ def format_done(source: dict, entries: list[dict], notes: list[dict] | None = No
                       f"already known):"]  # fmt: skip
         last = None
         for n, e in enumerate(shown, 1):
-            t = e.get("type") or ""
+            t = group_of(e)
             if t != last:
-                group = sum(1 for x in shown if (x.get("type") or "") == t)
+                group = sum(1 for x in shown if group_of(x) == t)
                 label = TYPE_LABEL.get(t, t.capitalize() or "Other")
                 lines += ["", f"{TYPE_EMOJI.get(t, BULLET)} {label} ({group})"]
                 last = t

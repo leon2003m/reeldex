@@ -27,6 +27,7 @@ import functools
 import hashlib
 import json
 import logging
+import mimetypes
 import re
 import threading
 import time
@@ -63,6 +64,7 @@ from .. import (
     dates,
     db,
     dedupe,
+    entrykinds,
     geocode,
     llm,
     merge,
@@ -89,8 +91,11 @@ from . import (
     collection_store,
     entry_images,
     entry_site,
+    entry_status,
     export,
     i18n,
+    library_filter,
+    media,
     notes,
     present,
     progress,
@@ -108,7 +113,8 @@ HERE = Path(__file__).parent
 CSP = (
     "default-src 'self'; script-src 'self' 'inline-speculation-rules'; "
     "style-src 'self'; img-src 'self' data: blob:; "
-    "font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; "
+    "media-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; "
+    "object-src 'none'; "
     "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 # Only the header oauth2-proxy always overwrites. No fallbacks: a header the proxy does not set
@@ -341,10 +347,11 @@ def build_templates(tz_name: str = "Europe/Berlin") -> Jinja2Templates:
         loader=jinja2.FileSystemLoader(str(HERE / "templates")), autoescape=True
     )
     t = Jinja2Templates(env=env)
-    t.env.filters.update(ts=fmt_ts, cap=present.cap,
+    t.env.filters.update(ts=fmt_ts, cap=present.cap, filesize=present.filesize,
                          short_date=lambda dt: present.short_date(local_dt(dt, tz_name)),
                          platform_label=present.platform_label, initial=present.initial,
                          entry_meta=present.entry_meta, type_line=present.entry_type_line,
+                         kind_name=present.kind_name,
                          dedupe=present.dedupe_highlights, type_label=present.type_label,
                          category_label=present.category_label,
                          source_title=lambda s: present.clean_title(s.get("title"),
@@ -364,6 +371,7 @@ def build_templates(tz_name: str = "Europe/Berlin") -> Jinja2Templates:
                          LANG_NAMES=i18n.LANG_NAMES, video_at=video_at,
                          TILES_ROUTE=TILES_ROUTE, static_url=static_url,
                          qurl=present.qurl, TYPES=present.TYPE_ORDER,
+                         entry_status_options=entry_status.options,
                          STATUS_LABEL=present.STATUS_LABEL, KIND_LABEL=present.KIND_LABEL)
     t.env.globals.update(AVATAR_MAX_BYTES=avatars.MAX_BYTES)
     t.env.globals.update(claude_line=claude_line, claude_text=claude_text,
@@ -805,7 +813,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             and geocode.is_pin(e["geo_confidence"], e["payload"])
         ]  # fmt: skip
         transcript_copy = export.transcript_text(d["transcript"]["segments"]) if segs else ""
-        return render(request, "source.html", ctx, src=src, segs=segs, stages=stages,
+        video = media.playable_video(ctx.conn, ctx.uid, source_id, store)
+        return render(request, "source.html", ctx, src=src, segs=segs, stages=stages, video=video,
                       transcript_copy=transcript_copy,
                       kind=source_kind(src),
                       bookmark_reason=(src.get("meta") or {}).get("bookmark_reason"),
@@ -832,25 +841,63 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(path, media_type="image/jpeg",
                             headers={"Cache-Control": IMMUTABLE_PRIVATE})
 
+    @app.get("/media/video/{source_id}")
+    def source_video(source_id: uuid.UUID, ctx: Ctx = Depends(get_ctx)):
+        """The stored video of the caller's source. FileResponse answers Range requests (206)."""
+        row = media.playable_video(ctx.conn, ctx.uid, source_id, store)
+        if not row:
+            raise HTTPException(404)
+        try:
+            path = store.abs(row["path"])
+        except ValueError:
+            raise HTTPException(404) from None
+        if not path.is_file():
+            raise HTTPException(404)
+        kind = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        return FileResponse(path, media_type=kind, headers={"Cache-Control": "private, no-cache"})
+
+    @app.post("/sources/{source_id}/keep")
+    async def source_keep(request: Request, source_id: uuid.UUID, ctx: Ctx = Depends(get_ctx)):
+        """The "Keep video" switch. Same-origin is enforced for every POST by the middleware."""
+        raw = (await request.body())[:2048].decode("utf-8", "replace")
+        keep = (parse_qs(raw).get("keep") or [""])[0] == "1"
+
+        def save() -> bool:
+            with write_conn(settings) as wc:
+                ok = media.set_keep(wc, ctx.uid, source_id, keep)
+                wc.commit()
+                return ok
+
+        if not await run_in_threadpool(save):
+            raise HTTPException(404)
+        return RedirectResponse(f"/sources/{source_id}#video", status_code=303,
+                                headers={"Cache-Control": "no-store"})
+
     # ---- entries -------------------------------------------------------------------------
 
-    def entry_list_ctx(request: Request, ctx: Ctx, page, type, category, q, sort) -> dict:
+    def entry_list_ctx(request: Request, ctx: Ctx, page, type, category, q, sort,
+                       status: str = "", kind: str = "") -> dict:
         size, choice = list_size(request)
         size, off = page_args(page, size)
         q = q.strip()[:200]
         sort = "oldest" if sort == "oldest" else ""
+        kind = entrykinds.key_of(kind[:80]) if kind.strip() else ""
+        status = status if entry_status.valid(status) else ""
         rows, total = queries.list_entries(ctx.conn, ctx.uid, type or None, category or None,
-                                           q or None, size, off, sort == "oldest")  # fmt: skip
+                                           q or None, size, off, sort == "oldest",
+                                           status or None, kind or None)  # fmt: skip
         return {"rows": rows, "total": total, "type": type, "category": category, "q": q,
-                "sort": sort,
+                "sort": sort, "estatus": status,
+                "kind": kind, "kinds": queries.kind_facets(ctx.conn, ctx.uid),
                 "pager": pager(request, total, max(1, page), size, choice)}  # fmt: skip
 
     @app.get("/entries",response_class=HTMLResponse)
     def entries_page(request: Request, ctx: Ctx = Depends(get_ctx), page: int = 1,
-                     type: str = "", category: str = "", q: str = "", sort: str = ""):  # fmt: skip
+                     type: str = "", category: str = "", q: str = "", sort: str = "",
+                     status: str = "", kind: str = ""):  # fmt: skip
         return render(request, "entries.html", ctx, nav="entries", selected="",
                       progress=progress.snapshot(ctx.conn, ctx.uid),
-                      **entry_list_ctx(request, ctx, page, type, category, q, sort))
+                      **entry_list_ctx(request, ctx, page, type, category, q, sort, status, kind))
 
     @app.get("/progress", response_class=HTMLResponse)
     def progress_card(request: Request, ctx: Ctx = Depends(get_ctx)):
@@ -865,18 +912,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/entries/fragment", response_class=HTMLResponse)
     def entries_fragment(request: Request, ctx: Ctx = Depends(get_ctx), page: int = 1,
                          type: str = "", category: str = "", q: str = "", sort: str = "",
-                         sel: str = ""):  # fmt: skip
+                         sel: str = "", status: str = "", kind: str = ""):  # fmt: skip
         return respond(
             request, "_entry_list.html",
             {"selected": parse_focus(sel),
-             **entry_list_ctx(request, ctx, page, type, category, q, sort)},
+             **entry_list_ctx(request, ctx, page, type, category, q, sort, status, kind)},
             ctx.lang, headers={"Cache-Control": "no-store"},
         )  # fmt: skip
 
     @app.get("/entries/{entry_id}", response_class=HTMLResponse)
     def entry_page(request: Request, entry_id: uuid.UUID, ctx: Ctx = Depends(get_ctx),
                    page: int = 1, type: str = "", category: str = "", q: str = "",
-                   sort: str = ""):  # fmt: skip
+                   sort: str = "", status: str = "", kind: str = ""):  # fmt: skip
         e = queries.get_entry(ctx.conn, ctx.uid, entry_id)
         if not e:
             raise HTTPException(404)
@@ -887,6 +934,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                        "conf": e["geo_confidence"], "title": entry_title(e),
                        "url": f"/map?focus={entry_id}"}]  # fmt: skip
         rv = recipe_state(request, ctx, e, entry_id) if e["type"] == "recipe" else None
+        if rv is not None:  # only a food recipe gets the recipe tools (units, servings, translate)
+            rv["tools"] = entrykinds.is_food(e["kind_key"], e["payload"])
         return render(request, "entry.html", ctx, e=e, groups=groups, places=points,
                       nav="entries", selected=str(entry_id), rv=rv,
                       loc_error=request.query_params.get("loc") == "invalid",
@@ -902,7 +951,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                       img_error=IMAGE_ERRORS.get(request.query_params.get("img", ""), (0, ""))[1],
                       IMAGE_MAX=entry_images.MAX_PER_ENTRY,
                       IMAGE_MAX_BYTES=entry_images.MAX_BYTES,
-                      **entry_list_ctx(request, ctx, page, type, category, q, sort))
+                      **entry_list_ctx(request, ctx, page, type, category, q, sort, status, kind))
 
     # ---- recipe: convert units, scale servings, translate ------------------------------------
     # View state lives in the URL (?units=metric &scale=2 | &servings=4 &tr=0 = original).
@@ -956,7 +1005,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def recipe_translate_action(request: Request, entry_id: uuid.UUID,
                                       ctx: Ctx = Depends(get_ctx)):
         e = queries.get_entry(ctx.conn, ctx.uid, entry_id)
-        if not e or e["type"] != "recipe":
+        if not e or e["type"] != "recipe" or not entrykinds.is_food(e["kind_key"], e["payload"]):
             raise HTTPException(404)
         keep = {k: request.query_params[k] for k in RECIPE_KEYS[:3] if request.query_params.get(k)}
 
@@ -992,6 +1041,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         e = queries.get_entry(ctx.conn, ctx.uid, entry_id)  # scoped to the caller's user id
         if not e:
             raise HTTPException(404)
+        if e["type"] == "recipe" and not entrykinds.is_food(e["kind_key"], e["payload"]):
+            raise HTTPException(404)  # a how-to has no recipe card
         return card_data(e, queries.entry_evidence(ctx.conn, ctx.uid, entry_id))
 
     @app.get("/entries/{entry_id}/card", response_class=HTMLResponse)
@@ -1347,6 +1398,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RedirectResponse(f"/entries/{entry_id}#note", status_code=303,
                                 headers={"Cache-Control": "no-store"})
 
+    @app.post("/entries/{entry_id}/status")
+    async def entry_status_save(request: Request, entry_id: uuid.UUID,
+                                ctx: Ctx = Depends(get_ctx)):  # fmt: skip
+        """One tap on the entry page: set the entry's triage status (see entry_status.py). A plain
+        form post; the same-origin check is the middleware's. Only the caller's own entry."""
+        raw = (await request.body())[:1024].decode("utf-8", "replace")
+        value = (parse_qs(raw).get("status") or [""])[0]
+        if not entry_status.valid(value):
+            raise HTTPException(400)
+
+        def save() -> bool:
+            with write_conn(settings) as wc:
+                return entry_status.set_status(wc, ctx.uid, entry_id, value)
+
+        if not await run_in_threadpool(save):
+            raise HTTPException(404)
+        return RedirectResponse(f"/entries/{entry_id}#status", status_code=303,
+                                headers={"Cache-Control": "no-store"})
+
     @app.post("/sources/{source_id}/note")
     async def source_note_save(request: Request, source_id: uuid.UUID,
                                ctx: Ctx = Depends(get_ctx)):  # fmt: skip
@@ -1541,31 +1611,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ---- search --------------------------------------------------------------------------
 
     @app.get("/search", response_class=HTMLResponse)
-    def search_page(request: Request, ctx: Ctx = Depends(get_ctx), q: str = ""):
+    def search_page(request: Request, ctx: Ctx = Depends(get_ctx), q: str = "", type: str = "",
+                    kind: str = "", status: str = "", collection: str = "",
+                    country: str = ""):  # fmt: skip
         q = q.strip()[:200]
         res, sem, notice = None, [], None
+        fil = library_filter.clean(ctx.conn, ctx.uid, {
+            "type": type, "kind": kind, "status": status, "collection": collection,
+            "country": country})  # fmt: skip
         if q:
-            res = queries.search(ctx.conn, ctx.uid, q)
-            sem, notice = queries.semantic_entries(ctx.conn, settings, ctx.uid, q)
+            res = queries.search(ctx.conn, ctx.uid, q, filters=fil)
+            sem, notice = queries.semantic_entries(ctx.conn, settings, ctx.uid, q, filters=fil)
             seen = {r["id"] for r in res["entries"]}
             sem = [r for r in sem if r["id"] not in seen]
         return render(request, "search.html", ctx, q=q, res=res, sem=sem, notice=notice,
+                      fil=fil, fopts=library_filter.options(ctx.conn, ctx.uid),
                       hl=queries.split_highlight, nav="search", selected="")  # fmt: skip
 
     @app.get("/search/fragment", response_class=HTMLResponse)
     def search_fragment(request: Request, ctx: Ctx = Depends(get_ctx), q: str = "",
-                        compact: bool = False):  # fmt: skip
-        """Result list as an HTML fragment for live search (same query and scoping as /search).
+                        compact: bool = False, type: str = "", kind: str = "", status: str = "",
+                        collection: str = "", country: str = ""):  # fmt: skip
+        """Result list as an HTML fragment for live search (same query, filters and scoping as
+        /search).
 
         compact=1 is a short list: top rows only, no semantic search (embedding call).
         """
         q = q.strip()[:200]
         if len(q) < LIVE_MIN_CHARS:
             return HTMLResponse("", headers={"Cache-Control": "no-store"})
-        res = queries.search(ctx.conn, ctx.uid, q, limit=4 if compact else 20)
+        fil = library_filter.clean(ctx.conn, ctx.uid, {
+            "type": type, "kind": kind, "status": status, "collection": collection,
+            "country": country})  # fmt: skip
+        res = queries.search(ctx.conn, ctx.uid, q, limit=4 if compact else 20, filters=fil)
         sem, notice = [], None
         if not compact:
-            sem, notice = queries.semantic_entries(ctx.conn, settings, ctx.uid, q)
+            sem, notice = queries.semantic_entries(ctx.conn, settings, ctx.uid, q, filters=fil)
             seen = {r["id"] for r in res["entries"]}
             sem = [r for r in sem if r["id"] not in seen]
         return respond(
@@ -1644,12 +1725,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # GET pages are read-only. The two POST routes are the app's only writers (chat history) and
     # check the request origin. Everything the model says is untrusted: see web/ask.py.
 
+    def ask_user_content(question: str, filters: dict) -> dict:
+        return {"text": question, **({"filters": filters} if filters else {})}
+
     def ask_thread(conn, uid, msgs: list[dict]) -> list[dict]:
         out = []
         for m in msgs:
             c = m["content"] or {}
             if m["role"] == "user":
-                out.append({"role": "user", "text": str(c.get("text") or "")})
+                out.append({"role": "user", "text": str(c.get("text") or ""),
+                            "filters": library_filter.labels(conn, uid, library_filter.stored(
+                                conn, uid, c.get("filters")))})  # fmt: skip
             else:
                 view = ask.resolve_answer(conn, uid, c)
                 view["mid"] = str(m["id"])
@@ -1691,42 +1777,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         waiting = bool(thread) and thread[-1]["role"] == "user"
         resp = render(request, "ask.html", ctx, nav="ask", selected="", chat=chat, thread=thread,
                       chats=ask_db.list_chats(ctx.conn, ctx.uid), last_view=last,
+                      fopts=library_filter.options(ctx.conn, ctx.uid),
                       retry=waiting and not running, running=waiting and running,
                       max_question=ask.MAX_QUESTION)  # fmt: skip
         resp.headers["Cache-Control"] = "no-store"
         return resp
 
-    def ask_store(uid, chat_id, question: str, retry: bool):
-        """Store the user's message (new chat if needed). Runs in a thread."""
+    def ask_store(uid, chat_id, question: str, retry: bool, filters: dict | None = None):
+        """Store the user's message (new chat if needed) with its filters. Runs in a thread.
+        A retry or a resend answers the stored question with the filters stored with it."""
+        filters = filters or {}
         with contextlib.closing(db.connect(settings)) as w:  # the one write path
             history: list[dict] = []
             if chat_id is None:
                 chat_id = ask_db.create_chat(w, uid, ask_db.make_title(question))
-                ask_db.add_message(w, uid, chat_id, "user", {"text": question})
+                ask_db.add_message(w, uid, chat_id, "user", ask_user_content(question, filters))
             else:
                 history = ask_db.chat_messages(w, uid, chat_id)
                 if retry:  # answer the question that is already stored, do not store it twice
                     if not history or history[-1]["role"] != "user":
                         raise LookupError("nothing to retry")
                     question = str((history[-1]["content"] or {}).get("text") or "")
+                    filters = library_filter.stored(w, uid, (history[-1]["content"] or {}
+                                                            ).get("filters"))  # fmt: skip
                     history = history[:-1]
                 elif (history and history[-1]["role"] == "user"
                       and str((history[-1]["content"] or {}).get("text") or "") == question):
                     # the same question is still unanswered (a resend after the stream died
                     # before "start"): answer it once, do not store it twice
+                    filters = library_filter.stored(w, uid, (history[-1]["content"] or {}
+                                                            ).get("filters"))  # fmt: skip
                     history = history[:-1]
                 else:
-                    ask_db.add_message(w, uid, chat_id, "user", {"text": question})
+                    ask_db.add_message(w, uid, chat_id, "user", ask_user_content(question, filters))
             w.commit()
-        return chat_id, question, history
+        return chat_id, question, history, filters
 
-    def ask_retrieve(uid, question: str, history: list[dict]):
+    def ask_retrieve(uid, question: str, history: list[dict], filters: dict | None = None):
         """Search the library for the question and build the prompt. Runs in a thread."""
         prev = ask.previous_question(history)
         with contextlib.closing(db.connect(settings)) as r:
             r.read_only = True
             retrieved = ask.retrieve(r, settings, uid, question, prev,
-                                     carry=ask.previous_cited(history))
+                                     carry=ask.previous_cited(history), filters=filters)
         return retrieved, ask.build_messages(question, retrieved, history)
 
     def ask_chips(uid, question: str, answer: dict, retrieved, lang: str) -> list[str]:
@@ -1788,7 +1881,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             recent = templates.env.get_template("_ask_recent.html").render(chats=chats, chat=chat)
         return {"title": chat["title"] if chat else "", "recent_html": recent}
 
-    async def ask_run(job: ask_jobs.Job, chat_id, question: str, retry: bool, lang: str):
+    async def ask_run(job: ask_jobs.Job, chat_id, question: str, retry: bool, lang: str,
+                      filters: dict | None = None):
         """The background job: status, start, snap (live text), then one terminal event, done
         (validated html) or error (kind). Holds the single Ask slot for its whole life and frees
         it before the terminal event goes out. Nobody's disconnect reaches it; only app shutdown
@@ -1799,8 +1893,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             job.emit("status", {"phase": "search"})
             try:
-                chat_id, question, history = await run_in_threadpool(
-                    ask_store, job.uid, chat_id, question, retry)
+                chat_id, question, history, filters = await run_in_threadpool(
+                    ask_store, job.uid, chat_id, question, retry, filters)
             except LookupError:
                 outcome = ("error", {"kind": "gone"})
                 if retry and chat_id is not None:
@@ -1825,7 +1919,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             job.emit("start", {"chat_id": str(chat_id), **started})
             try:
                 retrieved, messages = await run_in_threadpool(
-                    ask_retrieve, job.uid, question, history)
+                    ask_retrieve, job.uid, question, history, filters)
             except Exception:  # noqa: BLE001
                 logger.exception("ask: searching the library failed")
                 return
@@ -1901,7 +1995,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if lock.locked():
             lock.release()
 
-    async def ask_start(uid, chat_id, question: str, retry: bool, lang: str) -> ask_jobs.Job | None:
+    async def ask_start(uid, chat_id, question: str, retry: bool, lang: str,
+                        filters: dict | None = None) -> ask_jobs.Job | None:
         """Take the Ask slot and start the job; None when the slot is taken."""
         lock = app.state.ask_lock
         if lock.locked():
@@ -1914,7 +2009,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ask_release(lock)
                 job.emit("error", {"kind": "internal"})
 
-        job.task = asyncio.ensure_future(ask_run(job, chat_id, question, retry, lang))
+        job.task = asyncio.ensure_future(ask_run(job, chat_id, question, retry, lang, filters))
         job.task.add_done_callback(_done)
         return job
 
@@ -1945,7 +2040,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(404)
         elif retry:
             raise HTTPException(400)
-        job = await ask_start(ctx.uid, chat_id, text, retry, ctx.lang)
+        filters = await run_in_threadpool(library_filter.clean, ctx.conn, ctx.uid,
+                                          body.get("filters"))
+        job = await ask_start(ctx.uid, chat_id, text, retry, ctx.lang, filters)
         body_iter = job.subscribe() if job else busy_stream()
         return StreamingResponse(body_iter, media_type="text/event-stream",
                                  headers=ASK_SSE_HEADERS)  # fmt: skip
@@ -2363,7 +2460,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request, "account.html",
             {"user": ctx.label, "nav": "", "tiles_ok": False,
              "shell": queries.shell_counts(ctx.conn, ctx.uid), "acct": {"avatar": ctx.avatar},
-             "delete_word": DELETE_WORD, "delete_error": delete_error, "calendar": calendar},
+             "delete_word": DELETE_WORD, "delete_error": delete_error, "calendar": calendar,
+             "disk": media.disk_usage(ctx.conn, ctx.uid),
+             "retention_days": settings.video_retention_days},
             ctx.lang, status_code=status, headers={"Cache-Control": "no-store"},
         )  # fmt: skip
         resp.headers[ACCOUNT_HEADER] = account_key(ctx.uid)

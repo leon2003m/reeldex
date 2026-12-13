@@ -38,6 +38,8 @@ def get_source(conn: psycopg.Connection, source_id: uuid.UUID) -> dict | None:
 def entries_for_source(conn: psycopg.Connection, source_id: uuid.UUID) -> list[dict]:
     rows = conn.execute(
         "SELECT e.id, e.type, e.natural_key, e.payload, e.lat, e.lon, e.geo_confidence, "
+        "(SELECT k.label_key FROM kinds k WHERE k.id = e.kind_id) AS kind_key, "
+        "(SELECT k.label FROM kinds k WHERE k.id = e.kind_id) AS kind_label, "
         "(SELECT count(DISTINCT v.source_id) FROM evidence v "
         " WHERE v.entry_id = e.id AND v.source_id <> %s) AS other_sources "
         "FROM entries e WHERE e.id IN "

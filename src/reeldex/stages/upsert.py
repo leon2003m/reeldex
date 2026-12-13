@@ -12,7 +12,7 @@ import uuid
 
 from pydantic import ValidationError
 
-from .. import dates, eventtype
+from .. import dates, entrykinds, eventtype
 from ..db import Jsonb, new_id, vector_param
 from ..knowledge import TYPE_FIELDS, EntryModel, entry_key, merge_templates, normalize_key
 from ..llm import embed
@@ -109,43 +109,45 @@ def run(ctx: StageContext) -> None:
     touched: dict[uuid.UUID, tuple[str, dict, bool]] = {}  # id -> (type, payload, changed)
     published = dates.parse_date((ctx.source.get("meta") or {}).get("published"))
     labelled: list[tuple[uuid.UUID, str]] = []  # (entry, event type the extraction named)
+    kinded: list[tuple[uuid.UUID, EntryModel]] = []  # entries to file under a kind
     for e, raw in pairs:
-        key = entry_key(e.type, e.natural_name())
+        stype = e.stored_type  # "howto" is stored as "recipe" (knowledge.STORED_TYPE)
+        key = entry_key(stype, e.natural_name())
         payload = e.payload()
         ex = c.execute(
             "SELECT id, payload, confidence FROM entries "
             "WHERE user_id = %s AND type = %s AND natural_key = %s FOR UPDATE",
-            (ctx.user_id, e.type, key),
+            (ctx.user_id, stype, key),
         ).fetchone()
         if ex is None:  # a name of an entry the owner merged into another (merge.py)
             ex = c.execute(
                 "SELECT e.id, e.payload, e.confidence FROM entry_aliases a "
                 "JOIN entries e ON e.id = a.entry_id WHERE a.user_id = %s AND a.type = %s "
                 "AND a.natural_key = %s FOR UPDATE OF e",
-                (ctx.user_id, e.type, key),
+                (ctx.user_id, stype, key),
             ).fetchone()
         if ex is None and c.execute(
             "SELECT 1 FROM removed_entries WHERE source_id = %s AND type = %s "
-            "AND natural_key = %s", (sid, e.type, key),
+            "AND natural_key = %s", (sid, stype, key),
         ).fetchone():
             # the owner deleted this entry once; a re-run of the same video must not bring it
             # back (another video, or the entry existing again, is ordinary behaviour)
             log(logger, logging.INFO, "upsert: skipped a deleted entry", source=str(sid),
-                type=e.type, key=key[:80])  # fmt: skip
+                type=stype, key=key[:80])  # fmt: skip
             continue
         if ex is None:
             entry_id = new_id()
             c.execute(
                 "INSERT INTO entries (id, user_id, type, natural_key, payload, confidence) "
                 "VALUES (%s, %s, %s, %s, %s, %s)",
-                (entry_id, ctx.user_id, e.type, key, Jsonb(payload), e.confidence),
+                (entry_id, ctx.user_id, stype, key, Jsonb(payload), e.confidence),
             )
-            touched[entry_id] = (e.type, payload, True)
+            touched[entry_id] = (stype, payload, True)
         else:
             entry_id = ex["id"]
             c.execute(
                 "DELETE FROM removed_entries WHERE source_id = %s AND type = %s "
-                "AND natural_key = %s", (sid, e.type, key),
+                "AND natural_key = %s", (sid, stype, key),
             )  # the entry exists again (found elsewhere): this video supports it as usual
             merged = merge_payload(ex["payload"], payload)
             conf = max(ex["confidence"] or 0.0, e.confidence)
@@ -156,10 +158,11 @@ def run(ctx: StageContext) -> None:
                 (Jsonb(merged), conf, entry_id),
             )
             prev = touched.get(entry_id)
-            touched[entry_id] = (e.type, merged, changed or (prev[2] if prev else False))
+            touched[entry_id] = (stype, merged, changed or (prev[2] if prev else False))
         _insert_evidence(ctx, entry_id, e, raw)
         dates.sync_extracted(c, ctx.user_id, entry_id, sid,
                              dates.resolve_dates(e.dates, published))
+        kinded.append((entry_id, e))
         if e.event_type and e.dates:
             labelled.append((entry_id, e.event_type))
 
@@ -173,7 +176,7 @@ def run(ctx: StageContext) -> None:
         c.execute(
             "DELETE FROM entries WHERE id = %s AND NOT EXISTS "
             "(SELECT 1 FROM evidence WHERE entry_id = %s) "
-            "AND geo_source IS DISTINCT FROM 'manual' "
+            "AND geo_source IS DISTINCT FROM 'manual' AND status = 'new' "
             "AND NOT EXISTS (SELECT 1 FROM entry_images WHERE entry_id = %s) "
             "AND NOT EXISTS (SELECT 1 FROM entry_notes WHERE entry_id = %s) "
             "AND NOT EXISTS (SELECT 1 FROM entry_dates WHERE entry_id = %s "
@@ -186,6 +189,14 @@ def run(ctx: StageContext) -> None:
             eventtype.adopt_label(c, ctx.settings, ctx.user_id, eid, label)
         except Exception as ex:  # noqa: BLE001
             log(logger, logging.WARNING, "upsert: event type not stored", source=str(sid),
+                error=f"{type(ex).__name__}: {ex}"[:150])
+
+    for eid, e in kinded:  # fail-soft: an entry left without a kind is shown under its type
+        try:
+            entrykinds.assign(c, ctx.settings, ctx.user_id, eid, e.stored_type, e.type,
+                              e.kind_label)
+        except Exception as ex:  # noqa: BLE001
+            log(logger, logging.WARNING, "upsert: kind not stored", source=str(sid),
                 error=f"{type(ex).__name__}: {ex}"[:150])
 
     photos = assign_photos(c, ctx.settings, sid, {eid: t[0] for eid, t in touched.items()},

@@ -162,6 +162,11 @@ def run(ctx: StageContext) -> None:
         raise PermanentError("no media asset; fetch stage has not produced one")
     video = ctx.store.abs(video_row["path"])
     if not video.is_file():
+        if video_row.get("deleted_at"):
+            again = ("upload the file again" if ctx.source["platform"] == "file"
+                     else "reprocess from 'fetch' to download it again")
+            raise PermanentError(
+                f"the stored video was deleted when its retention time ended; {again}")
         raise PermanentError("media file missing on disk (expired or deleted); re-fetch needed")
 
     outdir = ctx.source_dir

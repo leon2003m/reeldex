@@ -139,3 +139,14 @@ body[data-view="ask"] .reading { overflow: hidden; display: flex; }
 .ask-export { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .ask-export .ask-btn { gap: 6px; padding: 0 8px; font-size: 12.5px; }
 .ask-export .ask-btn .i { width: 13px; height: 13px; }
+
+/* filters of a question: chips above the composer, a line of chips on the question bubble */
+.ask-facets { pointer-events: auto; max-width: var(--reading-max); margin: 0 auto 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-facets:empty { display: none; }
+.ask-filters { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.ask-fchip { padding: 2px 8px; border-radius: 8px; background: var(--fill-selected); font-size: 12px; color: var(--muted); }
+@media (max-width: 767px) {
+  .ask-facets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ask-facets .select-wrap { flex: none; }
+  .ask-thread { padding-bottom: calc(var(--tabbar-h) + 180px); }
+}

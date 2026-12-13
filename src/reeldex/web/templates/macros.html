@@ -41,6 +41,7 @@
   {{ lead(photo, title, e.type) }}
   <span class="txt"><span class="name">{{ title }}</span>
   {% set meta = e | entry_meta %}{% if meta %}<span class="meta">{{ meta }}</span>{% endif %}
+  {% if e.n_src is defined and e.n_src == 0 and e.status and e.status != 'new' %}<span class="meta no-src">{{ _("0 sources") }}</span>{% endif %}
   {% if rich %}{% set hl = e.payload.highlights | as_list | dedupe %}{% if hl %}<span class="hl">{{ hl | join(', ') }}</span>{% endif %}{% endif %}</span>
 </a>
 {% if pick %}</div>{% endif %}
@@ -147,3 +148,7 @@
 } %}
 {{ select_bar(_('Selected entries'), limit, t, merge=true) }}
 {% endmacro %}
+
+{# One filter select (Search and Ask): items = (value, text, count) of what the user has. #}
+{% macro facet_select(name, all_label, items, current, form='') %}{% if items %}<span class="select-wrap"><select name="{{ name }}" aria-label="{{ all_label }}"{% if form %} form="{{ form }}"{% endif %} data-facet><option value="">{{ all_label }}</option>{% for v, text, n in items %}<option value="{{ v }}" data-text="{{ text }}"{% if v == current %} selected{% endif %}>{{ text }} ({{ n }})</option>{% endfor %}</select>{{ icon('chevron-down') }}</span>{% endif %}{% endmacro %}
+{% macro facet_selects(opts, cur, form='') %}{{ facet_select('type', _('All types'), opts.types, cur.get('type'), form) }}{{ facet_select('kind', _('All kinds'), opts.kinds, cur.get('kind'), form) }}{{ facet_select('status', _('Any status'), opts.statuses, cur.get('status'), form) }}{{ facet_select('collection', _('All collections'), opts.collections, cur.get('collection'), form) }}{{ facet_select('country', _('All countries'), opts.countries, cur.get('country'), form) }}{% endmacro %}

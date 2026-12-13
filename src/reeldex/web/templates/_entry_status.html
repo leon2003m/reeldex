@@ -1,0 +1,7 @@
+{# The entry's triage status: one tap sets it (plain form post, works without JS). Needs e. #}
+<section class="entry-status" id="status">
+  <h2 class="label">{{ _("Status") }}</h2>
+  <form method="post" action="/entries/{{ e.id }}/status" class="actions" role="group" aria-label="{{ _('Status') }}">
+    {% for value, text in entry_status_options(e.type) %}<button type="submit" name="status" value="{{ value }}" class="btn{{ ' primary' if e.status == value }}" aria-pressed="{{ 'true' if e.status == value else 'false' }}">{{ text }}</button>{% endfor %}
+  </form>
+</section>
