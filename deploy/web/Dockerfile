@@ -27,8 +27,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/opt/venv/bin:$PATH
 # sqlite-libs: the dev/test backend of reeldex imports sqlite3 (Alpine's SQLite is current, no own build).
 # apk upgrade pulls fixes newer than the pinned base digest. apk-tools is removed last: nothing installs
 # packages at runtime. Healthchecks in the compose files run python directly.
-RUN apk add --no-cache --upgrade python3 sqlite-libs \
+# ca-certificates-bundle: the public trust store; without it no HTTPS call to the internet verifies
+# (Reddit share links are resolved here). The test stops the build if the bundle is missing.
+RUN apk add --no-cache --upgrade python3 sqlite-libs ca-certificates-bundle \
  && apk upgrade --no-cache \
+ && test -s /etc/ssl/cert.pem \
  && rm -rf /usr/lib/python3.14/ensurepip \
  && apk del --no-cache apk-tools
 COPY --from=build /opt/venv /opt/venv

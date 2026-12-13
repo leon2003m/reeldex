@@ -4,7 +4,8 @@
  * server confirmed the capture: a real 200 JSON response {ok: true}. A redirect to the login page
  * (fetch with redirect "manual" gives an opaque redirect), an HTML page, a 5xx, or no network all
  * count as "not confirmed" and the item stays queued. A 422 means the server understood the item
- * and refuses it for good: it is kept, marked rejected, and only the owner removes it.
+ * and refuses it: it is kept and marked rejected. The Retry button sends it again (a fix on the
+ * server can make it pass), and a later confirmed share of the same link removes it.
  * Retried when any page opens, when the connection returns and when the tab becomes visible.
  * The server capture is idempotent, so a retry never creates a second job.
  *
@@ -15,7 +16,7 @@
  * twice, so a retry after a lost response is harmless. */
 (function () {
   "use strict";
-  var DB = "reeldex-share", STORE = "queue";
+  var DB = "reeldex-share", STORE = "queue", SEND_TIMEOUT = 20000;
   var URL_RE = /https?:\/\/[^\s<>"']+/i;
 
   function extractUrl() {
@@ -48,14 +49,28 @@
   function all() { return tx("readonly", function (s) { return s.getAll(); }).then(function (r) { return (r || []).sort(function (a, b) { return a.t - b.t; }); }); }
   function put(item) { return tx("readwrite", function (s) { return s.put(item); }); }
   function del(id) { return tx("readwrite", function (s) { return s.delete(id); }); }
+  /* The link is saved: older link items for it (rejected or still waiting) are done. Its notes stay,
+   * they are sent on their own; a rejected one gets a new try on the next flush. */
+  function dropLinks(url) {
+    return all().then(function (items) {
+      return Promise.all(items.filter(function (o) { return o.url === url; }).map(function (o) {
+        if (!o.note) return del(o.id);
+        if (o.rejected) { delete o.rejected; return put(o); }
+      }));
+    }).catch(function () {});
+  }
 
   // ---- sending ----
   function send(item) {
     var body = JSON.stringify({ title: item.title || "", text: item.text || "", url: item.url || "", note: item.note || "" });
+    // A stalled request must end: while it hangs, the flush (and its lock) blocks every retry.
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl && setTimeout(function () { ctl.abort(); }, SEND_TIMEOUT);
     return fetch("/share/capture", {
-      method: "POST", credentials: "same-origin", redirect: "manual", cache: "no-store",
+      method: "POST", credentials: "same-origin", redirect: "manual", cache: "no-store", signal: ctl ? ctl.signal : undefined,
       headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: body
     }).then(function (res) {
+      clearTimeout(timer);
       var json = /^application\/json/i.test(res.headers.get("content-type") || "");
       if (res.type !== "basic" || !json) return { s: "unconfirmed" };
       return res.json().then(function (d) {
@@ -63,7 +78,7 @@
         if (res.status === 422 && d && d.status === "invalid") return { s: "rejected" };
         return { s: "unconfirmed" };
       });
-    }).catch(function () { return { s: "unconfirmed" }; });
+    }).catch(function () { clearTimeout(timer); return { s: "unconfirmed" }; });
   }
 
   function newId() {
@@ -72,16 +87,19 @@
   }
 
   var flushing = false, delivered = false;
-  function flushQueue() {
-    if (flushing) return Promise.resolve();
+  /* force (the Retry button): also when a flush seems busy. A page frozen in the background can hold
+   * the lock forever, so force takes it over; a second send of a link is harmless (duplicate). */
+  function flushQueue(force) {
+    force = force === true;
+    if (flushing && !force) return Promise.resolve();
     flushing = true;
     var run = function () {
       return all().then(function (items) {
         return items.reduce(function (p, it) {
           return p.then(function () {
-            if (it.rejected) return;
+            if (it.rejected && !force) return;
             return send(it).then(function (r) {
-              if (r.s === "confirmed") { delivered = true; return del(it.id); }
+              if (r.s === "confirmed") { delivered = true; return del(it.id).then(function () { return dropLinks(it.url); }); }
               if (r.s === "rejected") { it.rejected = true; return put(it); }
             });
           });
@@ -89,7 +107,7 @@
       });
     };
     var p = (navigator.locks && navigator.locks.request)
-      ? navigator.locks.request("reeldex-share-flush", { ifAvailable: true }, function (lock) { return lock ? run() : null; })
+      ? navigator.locks.request("reeldex-share-flush", force ? { steal: true } : { ifAvailable: true }, function (lock) { return lock ? run() : null; })
       : run();
     return Promise.resolve(p).catch(function () {}).then(function () {
       flushing = false; renderChip();
@@ -124,7 +142,8 @@
       return send(item).then(function (r) {
         if (r.s === "confirmed") {
           lastPath = typeof r.path === "string" && /^\/sources\/[0-9a-f-]+$/.test(r.path) ? r.path : "";
-          return (ok ? del(item.id).catch(function () {}) : null).then(function () { renderChip(); return r.status; });
+          return (ok ? del(item.id).catch(function () {}) : null).then(function () { return dropLinks(item.url); })
+            .then(function () { flushQueue(); renderChip(); return r.status; });
         }
         if (r.s === "rejected") return (ok ? del(item.id).catch(function () {}) : null).then(function () { renderChip(); return "failed"; });
         renderChip();
@@ -192,10 +211,26 @@
       });
       var retry = document.createElement("button");
       retry.type = "button"; retry.className = "sq-retry"; retry.textContent = chip.dataset.tRetry;
-      retry.addEventListener("click", function () { flushQueue(); });
+      retry.addEventListener("click", function () { retry.disabled = true; flushQueue(true); });
       if (items.length) panel.appendChild(retry);
       if (!items.length) panel.hidden = true;
     }).catch(function () { chip.hidden = true; });
+  }
+  // On the Ask page the composer fills the bottom edge: the chip sits just above its top, so it never
+  // covers the send button. The composer grows with the text and the filters, so this follows it.
+  var composer = chip && document.querySelector(".ask-composer");
+  function liftChip() {
+    var top = Infinity;
+    Array.prototype.forEach.call(composer.children, function (n) {
+      var r = n.getBoundingClientRect();
+      if (r.height) top = Math.min(top, r.top);
+    });
+    chip.style.bottom = top === Infinity ? "" : Math.max(12, window.innerHeight - top + 8) + "px";
+  }
+  if (composer) {
+    liftChip();
+    window.addEventListener("resize", liftChip);
+    if (window.ResizeObserver) new ResizeObserver(liftChip).observe(composer);
   }
   if (chip) chip.querySelector("[data-sq-toggle]").addEventListener("click", function () {
     var p = chip.querySelector("[data-sq-panel]");

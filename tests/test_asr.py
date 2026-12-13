@@ -90,3 +90,41 @@ def test_asr_keeps_a_stored_transcript_when_the_audio_file_is_gone(conn, setting
     after = transcript(conn, src)
     assert (after["language"], after["segments"]) == (before["language"], before["segments"])
     assert len(fake_services.asr_calls) == calls
+
+
+def test_asr_clients_trust_the_internal_ca(tmp_path, settings, monkeypatch):
+    """reeldex-asr sits behind the internal CA like the LLM endpoint, so both ASR clients must use
+    the configured CA file (llm_ca_file), not only the default trust store."""
+    import asyncio
+    import ssl
+
+    import certifi
+    import httpx
+
+    from reeldex.stages import asr
+
+    settings.llm_ca_file = certifi.where()  # any valid PEM bundle
+    seen = []
+
+    class Stop(Exception):
+        pass
+
+    def grab(cls):
+        init = cls.__init__
+
+        def wrapped(self, *a, **kw):
+            seen.append(kw.get("verify"))
+            init(self, *a, **kw)
+            raise Stop
+
+        monkeypatch.setattr(cls, "__init__", wrapped)
+
+    grab(httpx.Client)
+    grab(httpx.AsyncClient)
+    audio = tmp_path / "a.wav"
+    audio.write_bytes(b"RIFF")
+    with pytest.raises(Stop):
+        asr.transcribe(settings, audio)
+    with pytest.raises(Stop):
+        asyncio.run(asr.transcribe_voice(settings, b"x", "a.webm", "audio/webm"))
+    assert len(seen) == 2 and all(isinstance(v, ssl.SSLContext) for v in seen)

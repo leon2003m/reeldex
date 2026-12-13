@@ -8,6 +8,7 @@ import httpx
 from ..config import Settings
 from ..db import Jsonb
 from ..kinds import is_video
+from ..llm import tls_verify
 from ..logging_setup import log
 from . import reddit
 from .base import PermanentError, StageContext, register
@@ -58,7 +59,7 @@ def transcribe(settings: Settings, audio: Path) -> tuple[str | None, list[dict],
         with (
             audio.open("rb") as f,
             httpx.Client(timeout=httpx.Timeout(s.asr_timeout_s, connect=5.0),
-                         trust_env=False) as c,
+                         verify=tls_verify(s), trust_env=False) as c,
         ):  # fmt: skip
             r = c.post(f"{s.asr_base_url}/asr", params=params,
                        files={"audio_file": (audio.name, f, "audio/wav")})
@@ -128,7 +129,8 @@ async def transcribe_voice(settings: Settings, data: bytes, filename: str,
         params["language"] = settings.asr_language
     try:
         async with httpx.AsyncClient(
-            timeout=httpx.Timeout(settings.asr_voice_timeout_s, connect=3.0), trust_env=False
+            timeout=httpx.Timeout(settings.asr_voice_timeout_s, connect=3.0),
+            verify=tls_verify(settings), trust_env=False,
         ) as c:
             r = await c.post(f"{settings.asr_base_url}/asr", params=params,
                              files={"audio_file": (filename, data, content_type)})  # fmt: skip

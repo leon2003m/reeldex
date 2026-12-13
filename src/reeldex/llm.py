@@ -65,8 +65,9 @@ def _headers(settings: Settings) -> dict[str, str]:
     return h
 
 
-def _verify(settings: Settings) -> ssl.SSLContext | bool:
+def tls_verify(settings: Settings) -> ssl.SSLContext | bool:
     # TLS stays verified; an internal CA (llm_ca_file) replaces the default trust store.
+    # Also used for reeldex-asr, which sits behind the same internal CA.
     if settings.llm_ca_file:
         return ssl.create_default_context(cafile=str(settings.llm_ca_file))
     return True
@@ -75,7 +76,7 @@ def _verify(settings: Settings) -> ssl.SSLContext | bool:
 def _client(timeout: float, settings: Settings) -> httpx.Client:
     # trust_env=False: never route local traffic through env proxies.
     return httpx.Client(timeout=httpx.Timeout(timeout, connect=5.0), trust_env=False,
-                        verify=_verify(settings))  # fmt: skip
+                        verify=tls_verify(settings))  # fmt: skip
 
 
 def chat(
@@ -179,7 +180,7 @@ async def chat_stream(settings: Settings, messages: list[dict], *, max_tokens: i
     try:
         headers = _headers(settings)
         client = httpx.AsyncClient(timeout=httpx.Timeout(read_timeout, connect=5.0),
-                                   trust_env=False, verify=_verify(settings))
+                                   trust_env=False, verify=tls_verify(settings))
     except (OSError, ssl.SSLError) as e:  # unreadable key or CA file
         raise LLMError(f"LLM client setup failed: {e.__class__.__name__}") from e
     finished = False  # a chunk carried a finish_reason: complete even without [DONE]

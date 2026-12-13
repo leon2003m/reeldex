@@ -81,8 +81,11 @@ FROM ${ALPINE_PYTHON_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/opt/venv/bin:$PATH
 # Same Alpine packages as the build stage (py3-onnxruntime pulls its Python dependencies). apk-tools
 # is removed last: nothing installs packages at runtime.
+# ca-certificates-bundle: the public trust store, explicit (it came only as a dependency before).
 RUN apk add --no-cache --upgrade python3 sqlite-libs py3-onnxruntime py3-opencv py3-numpy py3-pyclipper \
+      ca-certificates-bundle \
  && apk upgrade --no-cache \
+ && test -s /etc/ssl/cert.pem \
  && rm -rf /usr/lib/python3.14/ensurepip \
  && apk del --no-cache apk-tools
 COPY --from=ffmpeg /opt/ffmpeg/bin/ffmpeg /opt/ffmpeg/bin/ffprobe /usr/local/bin/
