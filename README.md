@@ -126,6 +126,8 @@ Everything is `REELDEX_*` environment variables, read from the environment or a 
 
 Video files are deleted after `REELDEX_VIDEO_RETENTION_DAYS` (default 90); transcripts, frames and entries stay.
 
+Download limits: `REELDEX_MAX_VIDEO_DURATION_S` (default 10800, 3 hours) and `REELDEX_MAX_DOWNLOAD_BYTES` (default 4294967296, 4 GiB); `0` turns a limit off. Live streams are always refused. A source over a limit fails at once, without retries, and the failed source shows the reason.
+
 **Cookies.** Per-platform cookies for yt-dlp go in
 `<REELDEX_SECRETS_DIR>/{youtube,tiktok,instagram}.cookies.txt`. They are read-only, copied to a temp
 file for yt-dlp and never logged. Instagram needs cookies; use a throwaway account. An expired cookie

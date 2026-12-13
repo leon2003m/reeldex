@@ -155,7 +155,7 @@ def remove_sources(
         )
     ]
     for sid in ids:
-        purge.enqueue(conn, "media_dir", sid)
+        purge.enqueue_source_media(conn, sid)
         purge.enqueue(conn, "vault_note_kept", sid)  # a hand removal: owner notes stay
     for eid in out.entries:
         purge.enqueue(conn, "vault_note_kept", eid)

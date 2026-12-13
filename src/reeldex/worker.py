@@ -109,6 +109,10 @@ def process_one(conn: psycopg.Connection, settings: Settings) -> dict | None:
                 "UPDATE sources SET status = 'processing', updated_at = now() WHERE id = %s",
                 (source["id"],),
             )
+            # Commit the marker now: an open UPDATE would keep the source row locked for the whole
+            # stage (a download or transcription takes minutes), and a reprocess, delete or note
+            # request from the web UI for this source would hang on it until the stage ended.
+            conn.commit()
         ctx = StageContext(settings, conn, job, source, MediaStore(settings.media_dir))
         stage_fn(ctx)
         if not queue.complete(conn, job):  # the claim was taken over: the new owner finishes it

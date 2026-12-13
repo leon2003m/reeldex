@@ -29,10 +29,12 @@ RUN set -eu; \
 FROM ${ALPINE_IMAGE}
 # uid/gid 999 as in the compose file; created before the package so its install script reuses them.
 # The base image gives gid 999 to the unused "ping" group; replace it.
+# apk upgrade pulls fixes newer than the pinned base digest (for example busybox), as in the other images.
 RUN delgroup ping \
  && addgroup -S -g 999 postgres \
  && adduser -S -D -H -u 999 -G postgres -h /var/lib/postgresql -s /bin/sh postgres \
  && apk add --no-cache --upgrade postgresql17 \
+ && apk upgrade --no-cache \
  && mkdir -p /var/lib/postgresql/data /run/postgresql /docker-entrypoint-initdb.d \
  && chown postgres:postgres /var/lib/postgresql /var/lib/postgresql/data /run/postgresql \
  && chmod 700 /var/lib/postgresql/data

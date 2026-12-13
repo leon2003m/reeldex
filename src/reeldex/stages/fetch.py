@@ -74,6 +74,37 @@ def check_cookie_file(path: Path) -> str | None:
     return None
 
 
+def _fmt_duration(seconds: float) -> str:
+    h, rem = divmod(int(seconds), 3600)
+    return f"{h} h {rem // 60} min" if h else f"{rem // 60} min"
+
+
+def duration_problem(duration: float | None, settings: Settings) -> str | None:
+    """Why a video of this length is refused, else None. Unknown duration is allowed."""
+    limit = settings.max_video_duration_s
+    if limit and duration and duration > limit:
+        return (f"The video is too long ({_fmt_duration(duration)}); "
+                f"the limit is {_fmt_duration(limit)}.")  # fmt: skip
+    return None
+
+
+def limit_problem(info: dict, settings: Settings) -> str | None:
+    """Why yt-dlp info is refused before any download (live stream, too long), else None."""
+    if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
+        return "Live streams are not supported."
+    return duration_problem(info.get("duration"), settings)
+
+
+def _size_problem(info: dict, settings: Settings) -> str | None:
+    limit = settings.max_download_bytes
+    parts = info.get("requested_formats") or [info]
+    sizes = [p.get("filesize") or p.get("filesize_approx") or 0 for p in parts]
+    if limit and sum(sizes) > limit:
+        return (f"The video is too large (about {sum(sizes) // 1024**2} MiB); "
+                f"the limit is {limit // 1024**2} MiB.")  # fmt: skip
+    return None
+
+
 def _ydl_download(url: str, outdir: Path, settings: Settings, cookiefile: Path | None) -> dict:
     import yt_dlp
 
@@ -90,7 +121,10 @@ def _ydl_download(url: str, outdir: Path, settings: Settings, cookiefile: Path |
         "restrictfilenames": True,
         "writeinfojson": False,
         "check_formats": False,
+        "match_filter": _match_filter(settings),
     }
+    if settings.max_download_bytes:
+        opts["max_filesize"] = settings.max_download_bytes
     if cookiefile:
         opts["cookiefile"] = str(cookiefile)
     if settings.ytdlp_proxy:
@@ -98,6 +132,16 @@ def _ydl_download(url: str, outdir: Path, settings: Settings, cookiefile: Path |
     with yt_dlp.YoutubeDL(opts) as ydl:
         ytdlp_hook.install(ydl)  # optional TikTok POI; best-effort, never raises
         return ydl.sanitize_info(ydl.extract_info(url, download=True))
+
+
+def _match_filter(settings: Settings):
+    def check(info, *, incomplete=False):
+        problem = limit_problem(info, settings)
+        if problem:
+            raise PermanentError(problem)
+        return None
+
+    return check
 
 
 def ffprobe_duration(path: Path) -> float | None:
@@ -269,7 +313,7 @@ def _fetch_new(ctx: StageContext, token: str = "") -> None:
     nonvideo.reset_kind(ctx)
 
     if src["platform"] == "file":
-        video, meta = _import_file(src, outdir)
+        video, meta = _import_file(ctx, outdir)
     elif src["platform"] == "web":
         return nonvideo.fetch_web(ctx)
     elif src["platform"] == "reddit":
@@ -377,19 +421,34 @@ def _store_sponsor_segments(ctx: StageContext, meta: dict) -> None:
         segments=len(segments))  # fmt: skip
 
 
-def _import_file(src: dict, outdir: Path) -> tuple[Path, dict]:
+def _import_file(ctx: StageContext, outdir: Path) -> tuple[Path, dict]:
+    src = ctx.source
     original = Path(src["url"])
+    inbox = (ctx.settings.media_dir / "inbox").resolve()
+    in_inbox = original.is_file() and not original.is_symlink() \
+        and original.resolve().is_relative_to(inbox)  # fmt: skip
     if not original.is_file():
-        raise PermanentError("local file no longer exists")
+        # the inbox original is dropped after the first import: a re-run starts from the copy
+        # `_fetch` set aside (video.* in .old-video)
+        kept = sorted((outdir / ".old-video").glob("video.*"))
+        if not kept:
+            raise PermanentError("local file no longer exists")
+        original = kept[0]
     # the retained original keeps the "video" asset name/kind even for audio-only uploads
     ext = original.suffix.lower() if original.suffix.lower() in MEDIA_EXTS else ".mp4"
     dest = outdir / f"video{ext}"
+    duration = ffprobe_duration(original)
+    problem = duration_problem(duration, ctx.settings)
+    if problem:
+        raise PermanentError(problem)
     shutil.copyfile(original, dest)
+    if in_inbox:
+        ctx.discard(original)  # after the commit; the stored copy is the only one that stays
     return dest, {
         "title": upload_title((src.get("meta") or {}).get("original_name") or original.name),
         "author": None,
         "caption": None,
-        "duration": ffprobe_duration(dest),
+        "duration": duration,
     }
 
 
@@ -431,6 +490,8 @@ def _download(ctx: StageContext, outdir: Path, url: str | None = None) -> tuple[
             shutil.copyfile(cpath, cookiefile)
         try:
             info = _ydl_download(url or ctx.source["url"], outdir, ctx.settings, cookiefile)
+        except PermanentError:
+            raise
         except Exception as e:
             msg = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).strip()
             if RATE_LIMIT_HINTS.search(msg):
@@ -453,6 +514,9 @@ def _download(ctx: StageContext, outdir: Path, url: str | None = None) -> tuple[
             raise RuntimeError(f"download failed: {msg[:500]}") from e
     files = [p for p in outdir.glob("video.*") if p.suffix.lower() in VIDEO_EXTS]
     if not files:
+        problem = _size_problem(info or {}, ctx.settings)
+        if problem:
+            raise PermanentError(problem)
         raise RuntimeError("yt-dlp finished but produced no video file")
     video = max(files, key=lambda p: p.stat().st_size)
     return video, {

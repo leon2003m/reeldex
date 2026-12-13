@@ -224,3 +224,28 @@ def test_worker_marks_the_source_failed_for_an_abandoned_job(conn, settings, fak
     assert process_one(conn, settings) is None
     src = conn.execute("SELECT status FROM sources WHERE id = %s", (res.source_id,)).fetchone()
     assert src["status"] == "failed"
+
+
+def test_stage_does_not_hold_the_source_row_lock(conn, settings, fake_stages):
+    """The 'processing' mark is committed before the stage runs, so the source row is free while
+    a long stage works: a web request (reprocess, delete, note) takes its FOR UPDATE at once
+    instead of hanging until the stage ends. NOWAIT fails on PostgreSQL if the row is locked; on
+    SQLite the second connection would still see the old status."""
+    seen = {}
+
+    def stage(ctx):
+        other = db.connect(settings)
+        try:
+            row = other.execute("SELECT status FROM sources WHERE id = %s FOR UPDATE NOWAIT",
+                                (ctx.source["id"],)).fetchone()
+            seen["status"] = row["status"]
+            other.rollback()
+        finally:
+            other.close()
+
+    fake_stages["fetch"] = stage
+    res = ingest(conn, settings, YT.format("jNQXAC9IVRw"), "u")
+    job = process_one(conn, settings)
+    assert job is not None and job["outcome"] == "done"
+    assert seen == {"status": "processing"}
+    assert res.created

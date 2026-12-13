@@ -75,8 +75,8 @@ def _resolve_year(m: int, d: int, published: date) -> int | None:
     fell within the AMBIGUOUS_DAYS before the publish date: it is then either a recent past event
     or ten months away, and nothing in the video says which."""
     this = _mk(published.year, m, d)
-    if this is None:  # 29 February in a year without one
-        return None
+    if this is None:  # 29 February in a year without one: the next one, if next year has it
+        return published.year + 1 if _mk(published.year + 1, m, d) else None
     if this >= published:
         return published.year
     if (published - this).days <= AMBIGUOUS_DAYS:

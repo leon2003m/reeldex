@@ -18,6 +18,7 @@ without a memory_sync row, and the avatar files (the web app removes those itsel
 import logging
 import shutil
 import uuid
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import queue
@@ -53,7 +54,33 @@ def enqueue(conn: psycopg.Connection, kind: str, target: str) -> None:
     )
 
 
+def enqueue_source_media(conn: psycopg.Connection, source_id) -> None:
+    """Queue everything on disk that belongs to a source about to be deleted: its media dir and,
+    for an upload imported before the inbox original was dropped, that original (sources.url
+    points under media_dir/inbox). Call before the DELETE; does not commit."""
+    enqueue(conn, "media_dir", str(source_id))
+    row = conn.execute(
+        "SELECT url FROM sources WHERE id = %s AND platform = 'file'", (source_id,)
+    ).fetchone()
+    if row and row["url"]:
+        enqueue(conn, "media_dir", UPLOAD_PREFIX + row["url"])  # checked by the worker
+
+
+UPLOAD_PREFIX = "upload:"
+
+
+def _inbox_file(settings: Settings, url: str) -> None:
+    """Delete an upload original, only if it resolves to a file inside media_dir/inbox."""
+    inbox = (settings.media_dir / "inbox").resolve()
+    p = Path(url)
+    if p.is_symlink() or not p.is_file() or not p.resolve().is_relative_to(inbox):
+        return
+    p.unlink(missing_ok=True)
+
+
 def _media_dir(settings: Settings, source_id: str, _vault: Vault | None) -> None:
+    if source_id.startswith(UPLOAD_PREFIX):
+        return _inbox_file(settings, source_id.removeprefix(UPLOAD_PREFIX))
     d = MediaStore(settings.media_dir).source_dir(uuid.UUID(source_id), create=False)
     if d.is_symlink():
         d.unlink()

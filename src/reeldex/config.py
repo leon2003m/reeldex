@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # fetch
     ytdlp_format: str = "bv*[height<=720]+ba/b[height<=720]/b"
     fetch_timeout_s: int = 300
+    # Download limits: a source over either is refused for good (no retries). A live stream is
+    # always refused. Unknown duration is allowed; the size cap still applies. 0 = no limit.
+    max_video_duration_s: int = 3 * 3600
+    max_download_bytes: int = 4 * 1024**3
     # Egress proxy for yt-dlp only (deploy/ytdlp-egress: domain allowlist, no private ranges).
     # Empty = direct connection (tests, local runs). Example: http://ytdlp-egress:3128
     ytdlp_proxy: str = ""

@@ -74,7 +74,7 @@ def delete_account(conn, user_id: uuid.UUID) -> bool:
     if row is None:  # also holds off a capture that is inserting a source for this user
         return False
     for r in conn.execute("SELECT id FROM sources WHERE user_id = %s", (user_id,)).fetchall():
-        purge.enqueue(conn, "media_dir", r["id"])
+        purge.enqueue_source_media(conn, r["id"])
         purge.enqueue(conn, "vault_note", r["id"])
     for r in conn.execute("SELECT id FROM entries WHERE user_id = %s", (user_id,)).fetchall():
         purge.enqueue(conn, "vault_note", r["id"])

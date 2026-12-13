@@ -372,3 +372,44 @@ def test_photo_post_skips_one_malformed_picture_url(conn, settings, net, png, fa
     run_all(conn, settings)
     src = source(conn, res.source_id)
     assert src["status"] == "done" and src["meta"]["kind"] == "photos"
+
+
+def test_download_limit_filter(settings):
+    s = settings.model_copy(update={"max_video_duration_s": 100})
+    assert fetch.limit_problem({"is_live": True}, s)
+    assert fetch.limit_problem({"live_status": "is_live"}, s)
+    assert fetch.limit_problem({"duration": 101}, s)
+    assert fetch.limit_problem({"duration": 100}, s) is None
+    assert fetch.limit_problem({}, s) is None  # unknown duration is allowed
+    assert fetch.limit_problem({"duration": None}, s) is None
+
+
+def test_too_long_video_fails_permanently(monkeypatch, conn, settings):
+    def fake(url, outdir, s, cookiefile):
+        # what yt-dlp does: the match_filter raises inside extract_info
+        fetch._match_filter(s)({"duration": s.max_video_duration_s + 1})
+
+    monkeypatch.setattr(fetch, "_ydl_download", fake)
+    res = ingest(conn, settings, "https://www.instagram.com/reel/C1a2B3c4D5e/", "u")
+    assert process_one(conn, settings)["outcome"] == "failed"
+    src = source(conn, res.source_id)
+    assert src["status"] == "failed" and "too long" in src["error"]
+
+
+def test_too_large_video_fails_permanently(monkeypatch, conn, settings):
+    def fake(url, outdir, s, cookiefile):
+        return {"requested_formats": [{"filesize": s.max_download_bytes + 1}]}
+
+    monkeypatch.setattr(fetch, "_ydl_download", fake)
+    res = ingest(conn, settings, "https://www.instagram.com/reel/C1a2B3c4D5e/", "u")
+    assert process_one(conn, settings)["outcome"] == "failed"
+    assert "too large" in source(conn, res.source_id)["error"]
+
+
+def test_uploaded_file_over_duration_limit_is_rejected(monkeypatch, tmp_path, settings):
+    f = tmp_path / "a.mp4"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(fetch, "ffprobe_duration", lambda p: settings.max_video_duration_s + 5)
+    with pytest.raises(fetch.PermanentError, match="too long"):
+        ctx = SimpleNamespace(source={"url": str(f)}, settings=settings)
+        fetch._import_file(ctx, tmp_path / "out")
