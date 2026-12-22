@@ -142,7 +142,7 @@ Scan state on 2026-11-12 (Trivy 0.76.2, HIGH+CRITICAL):
 | reeldex-web | alpine:3.24 + Alpine's Python 3.14 and SQLite, venv from the build stage, no pip, no apk-tools | to be re-scanned by CI |
 | reeldex-radicale | alpine:3.24 + Alpine's Python 3.14, venv from the build stage, no pip, no apk-tools | to be re-scanned by CI |
 | reeldex-worker | alpine:3.24 + Alpine's Python, SQLite, onnxruntime, opencv; ffmpeg built from pinned source; no pip, no apk-tools | to be re-scanned by CI |
-| reeldex-postgres | alpine:3.23 + distro PostgreSQL 17 + pgvector 0.8.7 built from the pinned source tarball (`deploy/postgres/Dockerfile`), `apk upgrade`, no gosu, own entrypoint | to be re-scanned by CI |
+| reeldex-postgres | alpine:3.24 + distro PostgreSQL 17 + pgvector 1.0.0 built from the pinned source tarball (`deploy/postgres/Dockerfile`), `apk upgrade`, no gosu, own entrypoint | to be re-scanned by CI |
 | oauth2-proxy v7.15.6 (upstream) | Debian 13 + Go 1.26.10 binary | 0 |
 | llama.cpp server-b12316 (upstream) | Ubuntu 24.04 | 0 |
 | eclipse-temurin 21.0.13_9-jre-noble (upstream, rebuilt tag, digest 0d57a8e) | Ubuntu 24.04 | 0 |
@@ -161,18 +161,17 @@ packages at runtime). busybox stays, so there is a shell for debugging. `deploy/
   `py3-opencv`, `py3-numpy` and `py3-pyclipper`; the venv is created with `--system-site-packages` and
   rapidocr is installed with `--no-deps` plus its pure dependencies. So the onnxruntime version
   (currently 1.24.4) follows Alpine, not the pin in `pyproject.toml`.
-- ffmpeg/ffprobe 9.0.2 are built in a builder stage (on musl) from the upstream tarball (pinned by
+- ffmpeg/ffprobe (`FFMPEG_VERSION`, 9.0.x) are built in a builder stage (on musl) from the upstream tarball (pinned by
   sha256) with `--disable-everything` and an explicit list: native decoders for h264, hevc, vp8, vp9,
   mpeg4, mpeg2, mjpeg, png, webp, gif, bmp and aac, mp3, opus, vorbis, flac, alac, ac3, pcm; AV1 through
-  dav1d 1.5.4 (static, pinned by sha256); the mp4/mov/matroska/webm/ogg/wav/flv/mpegts/avi/image
+  dav1d (`DAV1D_VERSION`, static, pinned by sha256); the mp4/mov/matroska/webm/ogg/wav/flv/mpegts/avi/image
   demuxers; mp4, matroska, webm, wav, image2 muxers (yt-dlp merge) and the pcm_s16le, mjpeg, rawvideo
   encoders; the filters the pipeline uses (scale, select, showinfo, format, aresample, fps, rotation).
   No network or TLS code (ffmpeg only reads local files), no other external libraries than zlib.
 - SQLite is Alpine's `sqlite-libs` (3.53.x, current, FTS5 included) in web and worker; no own build.
 
-The FFMPEG/DAV1D versions and hashes are build args at the top of the worker Dockerfile and are bumped
-by hand (ffmpeg.org publishes no checksum file, so the sha256 is computed from the downloaded tarball
-when bumping). The build needs internet access to ffmpeg.org, download.videolan.org, PyPI, the OCR model host
+The FFMPEG/DAV1D versions and hashes are build args at the top of the worker Dockerfile. Updatecli
+bumps them (`updatecli.d/tools.yaml`). The build needs internet access to ffmpeg.org, download.videolan.org, PyPI, the OCR model host
 and the Alpine mirror. The upstream images are pinned to tags that pass the gate today (see the
 table); a new upstream tag must be re-scanned before it is adopted (images get new findings over time).
 The postgres image is built from `deploy/postgres/Dockerfile` (below); its base digest and the pgvector
@@ -184,9 +183,9 @@ The upstream `pgvector/pgvector` images fail the gate (0.8.1-pg17: 197 findings 
 0.8.7-pg17-trixie: 151, mostly unfixed Debian packages plus a gosu binary built with Go 1.24.6), and the
 official `postgres:17-alpine` is blocked by the registry proxy (1 Critical and 25 High, all in its gosu
 binary, no upstream fix yet), so it cannot even be a build stage. `deploy/postgres/Dockerfile` therefore
-starts from plain `alpine:3.23` and installs the distro's `postgresql17` package. pgvector 0.8.7
+starts from plain `alpine:3.24` and installs the distro's `postgresql17` package. pgvector 1.0.0
 (sha256-pinned source tarball, no JIT bitcode) is built in a separate stage against `postgresql17-dev`,
-because the Alpine pgvector package is only 0.8.1. There is no gosu and no su-exec. Consequences:
+because the Alpine pgvector package is older. There is no gosu and no su-exec. Consequences:
 
 - The image must run as `user: 999:999` (as in `compose.yaml`), never as root. The small POSIX sh
   `docker-entrypoint.sh` replaces the official one: on an empty data directory it runs `initdb` (superuser
@@ -226,7 +225,7 @@ present on the maintainer machine / `docker buildx imagetools inspect`).
 
 | Compose path | Upstream |
 |---|---|
-| `dockerhub/library/alpine` | `alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2` (base of reeldex-postgres) |
+| `dockerhub/library/alpine` | `alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf` (base of reeldex-postgres) |
 | `dockerhub/library/eclipse-temurin` | `eclipse-temurin:21.0.13_9-jre-noble@sha256:0d57a8e90c2bb844c5a8e1b2b71e11eff06dad7edcfd803cd21ed4ae203b2515` |
 | `dockerhub/ubuntu/squid` | `ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029` (Squid 6.13) |
 | `dockerhub/searxng/searxng` | `searxng/searxng:2026.11.11-626105eec@sha256:606fc8852a53f0be4ac05116950ff480f6f56b8ef7d77b366868cc76478036e5` |

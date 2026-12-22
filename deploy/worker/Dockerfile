@@ -17,16 +17,16 @@
 #   * The final image has no pip, setuptools or apk-tools and no compiler. `apk upgrade` pulls
 #     fixes newer than the base digest. Nothing installs packages at runtime.
 # Nothing is hidden from the scanner (no ignore file, no --ignore-unfixed).
-# Bump FFMPEG/DAV1D together with their sha256 (updatecli.d/docker-images.yaml tracks them).
+# Bump FFMPEG/DAV1D together with their sha256 (updatecli.d/tools.yaml tracks them).
 # Base image. CI and production builds pass ALPINE_PYTHON_IMAGE as <registry>/dockerhub/library/alpine:...@sha256:...
 # (registry proxy, same digest); the default builds straight from Docker Hub for local development.
 ARG ALPINE_PYTHON_IMAGE=alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 FROM ${ALPINE_PYTHON_IMAGE} AS ffmpeg
-ARG FFMPEG_VERSION=9.0.2
-ARG FFMPEG_SHA256=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
-ARG DAV1D_VERSION=1.5.4
-ARG DAV1D_SHA256=686616b7c69eb88d44459391ab25cac13b6647a3b288835c5784e71c1514a5c5
+ARG FFMPEG_VERSION=9.0.3
+ARG FFMPEG_SHA256=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
+ARG DAV1D_VERSION=1.5.5
+ARG DAV1D_SHA256=ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e
 RUN apk add --no-cache --upgrade build-base nasm zlib-dev meson samurai pkgconf curl xz
 WORKDIR /build
 RUN curl -fsSL -o dav1d.tar.xz "https://download.videolan.org/pub/videolan/dav1d/${DAV1D_VERSION}/dav1d-${DAV1D_VERSION}.tar.xz" \

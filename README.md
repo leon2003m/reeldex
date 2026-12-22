@@ -63,7 +63,7 @@ key; evidence is appended per source) → `geocode` → `autophoto` → `website
 notes) → `memory` (optional pointer sink) → `notify` (bot reply).
 
 Failed stages retry; permanent errors are shown in the app and can be retried or re-run from a given
-stage. `DESIGN.md` has the full design and `docs/` has proposals for upcoming work. `docs/release-notes-0.2.1.md` lists what changed in this release; `docs/release-notes-0.2.0.md` lists the features of 0.2.
+stage. `DESIGN.md` has the full design and `docs/` has proposals for upcoming work. `docs/release-notes-0.2.2.md` lists what changed in this release; `docs/release-notes-0.2.0.md` lists the features of 0.2.
 
 ## Requirements
 

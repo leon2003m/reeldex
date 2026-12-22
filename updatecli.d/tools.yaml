@@ -191,9 +191,10 @@ actions:
     scmid: forgejo
     title: 'chore(deps): bump whisper.cpp'
 {{- end }}
-# services/asr/Dockerfile clones whisper.cpp at a tag and checks that the tag
+# services/asr/Dockerfile and Dockerfile.cuda clone whisper.cpp at a tag and checks that the tag
 # resolves to a pinned commit. The tag and the commit move together; the commit
-# is the peeled tag object (refs/tags/<tag>^{}).
+# is the peeled tag object (refs/tags/<tag>^{}). "grep ." makes an empty result
+# fail the pipeline; without it an empty commit would be written.
 sources:
   tag:
     name: 'newest whisper.cpp release tag'
@@ -209,7 +210,7 @@ sources:
     spec:
       command: >-
         git ls-remote https://github.com/ggml-org/whisper.cpp.git
-        "refs/tags/{{ source "tag" }}^{}" | cut -f1
+        "refs/tags/{{ source "tag" }}^{}" | cut -f1 | grep .
 targets:
   dockerfile-tag:
     name: 'whisper.cpp {{ source "tag" }}'
@@ -219,7 +220,9 @@ targets:
     scmid: forgejo
     {{- end }}
     spec:
-      file: services/asr/Dockerfile
+      files:
+        - services/asr/Dockerfile
+        - services/asr/Dockerfile.cuda
       matchpattern: 'ARG WHISPER_TAG=v[0-9.]+'
       replacepattern: 'ARG WHISPER_TAG={{ source "tag" }}'
   dockerfile-commit:
@@ -230,6 +233,231 @@ targets:
     scmid: forgejo
     {{- end }}
     spec:
-      file: services/asr/Dockerfile
+      files:
+        - services/asr/Dockerfile
+        - services/asr/Dockerfile.cuda
       matchpattern: 'ARG WHISPER_COMMIT=[0-9a-f]{40}'
       replacepattern: 'ARG WHISPER_COMMIT={{ source "commit" }}'
+---
+name: 'ffmpeg pin'
+pipelineid: reeldex-tool-ffmpeg
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump ffmpeg'
+{{- end }}
+# FFmpeg stays on the 9.0.x patch line. A new minor or major version can change
+# the names of the configure components in deploy/worker/Dockerfile, so a human
+# moves the line (change "9\.0" below). The project publishes a PGP signature
+# (.asc), not a checksum file: the checksum is computed from the download.
+sources:
+  version:
+    name: 'newest FFmpeg 9.0.x release'
+    kind: shell
+    spec:
+      command: >-
+        curl -fsSL https://ffmpeg.org/releases/
+        | grep -oE 'ffmpeg-9\.0(\.[0-9]+)?\.tar\.xz"'
+        | sed -e 's/^ffmpeg-//' -e 's/\.tar\.xz"$//'
+        | sort -V | tail -n 1 | grep .
+  sha256:
+    name: 'checksum of the source tarball'
+    kind: shell
+    dependson: ['version']
+    spec:
+      command: >-
+        f=$(mktemp)
+        && curl -fsSL -o "$f" "https://ffmpeg.org/releases/ffmpeg-{{ source "version" }}.tar.xz"
+        && sha256sum "$f" | cut -d' ' -f1
+        && rm -f "$f"
+targets:
+  dockerfile-version:
+    name: 'ffmpeg {{ source "version" }}'
+    kind: file
+    sourceid: version
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: deploy/worker/Dockerfile
+      matchpattern: 'ARG FFMPEG_VERSION=[0-9.]+'
+      replacepattern: 'ARG FFMPEG_VERSION={{ source "version" }}'
+  dockerfile-sha256:
+    name: 'ffmpeg {{ source "version" }} sha256'
+    kind: file
+    sourceid: sha256
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: deploy/worker/Dockerfile
+      matchpattern: 'ARG FFMPEG_SHA256=[0-9a-f]{64}'
+      replacepattern: 'ARG FFMPEG_SHA256={{ source "sha256" }}'
+---
+name: 'dav1d pin'
+pipelineid: reeldex-tool-dav1d
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump dav1d'
+{{- end }}
+# VideoLAN publishes a .sha256 file next to each tarball.
+sources:
+  version:
+    name: 'newest dav1d release'
+    kind: gittag
+    spec:
+      url: https://code.videolan.org/videolan/dav1d.git
+      versionfilter:
+        kind: semver
+  sha256:
+    name: 'published checksum of the source tarball'
+    kind: shell
+    dependson: ['version']
+    spec:
+      command: >-
+        curl -fsSL "https://download.videolan.org/pub/videolan/dav1d/{{ source "version" }}/dav1d-{{ source "version" }}.tar.xz.sha256"
+        | cut -d' ' -f1 | grep -E '^[0-9a-f]{64}$'
+targets:
+  dockerfile-version:
+    name: 'dav1d {{ source "version" }}'
+    kind: file
+    sourceid: version
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: deploy/worker/Dockerfile
+      matchpattern: 'ARG DAV1D_VERSION=[0-9.]+'
+      replacepattern: 'ARG DAV1D_VERSION={{ source "version" }}'
+  dockerfile-sha256:
+    name: 'dav1d {{ source "version" }} sha256'
+    kind: file
+    sourceid: sha256
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: deploy/worker/Dockerfile
+      matchpattern: 'ARG DAV1D_SHA256=[0-9a-f]{64}'
+      replacepattern: 'ARG DAV1D_SHA256={{ source "sha256" }}'
+---
+name: 'pgvector source pin'
+pipelineid: reeldex-tool-pgvector
+{{- if .scm.enabled }}
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ requiredEnv "FORGEJO_URL" }}'
+      owner: '{{ .scm.owner }}'
+      repository: '{{ .scm.repository }}'
+      branch: '{{ .scm.branch }}'
+      username: '{{ .scm.username }}'
+      token: '{{ requiredEnv "UPDATECLI_TOKEN" }}'
+      user: '{{ .scm.user }}'
+      email: '{{ .scm.email }}'
+      # Never force-push published branches. A stale PR branch is left as is;
+      # close the PR and the next run opens a fresh one.
+      force: false
+      commitmessage:
+        type: chore
+        scope: deps
+        hidecredit: true
+        footers: '{{ .scm.footers }}'
+actions:
+  pr:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: 'chore(deps): bump pgvector source'
+{{- end }}
+# The postgres image and the CI workflow build pgvector from this tarball. A new
+# version also needs a new migration with "ALTER EXTENSION vector UPDATE" (see
+# 0042): add it to the pull request.
+sources:
+  version:
+    name: 'newest pgvector release'
+    kind: gittag
+    spec:
+      url: https://github.com/pgvector/pgvector.git
+      versionfilter:
+        kind: semver
+    transformers:
+      - trimprefix: v
+  sha256:
+    name: 'checksum of the source tarball'
+    kind: shell
+    dependson: ['version']
+    spec:
+      command: >-
+        f=$(mktemp)
+        && curl -fsSL -o "$f" "https://github.com/pgvector/pgvector/archive/refs/tags/v{{ source "version" }}.tar.gz"
+        && sha256sum "$f" | cut -d' ' -f1
+        && rm -f "$f"
+targets:
+  dockerfile-version:
+    name: 'pgvector {{ source "version" }}'
+    kind: file
+    sourceid: version
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: deploy/postgres/Dockerfile
+      matchpattern: 'ARG PGVECTOR_VERSION=[0-9.]+'
+      replacepattern: 'ARG PGVECTOR_VERSION={{ source "version" }}'
+  dockerfile-sha256:
+    name: 'pgvector {{ source "version" }} sha256'
+    kind: file
+    sourceid: sha256
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      file: deploy/postgres/Dockerfile
+      matchpattern: 'ARG PGVECTOR_SHA256=[0-9a-f]{64}'
+      replacepattern: 'ARG PGVECTOR_SHA256={{ source "sha256" }}'

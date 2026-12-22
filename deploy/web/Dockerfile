@@ -14,7 +14,7 @@ RUN apk add --no-cache --upgrade python3 py3-pip
 RUN python3 -m venv --without-pip /opt/venv
 WORKDIR /src
 # Exactly what the web app imports, before the code: a code change reuses this layer.
-RUN pip --python /opt/venv/bin/python install "bcrypt==5.0.0" "fastapi==0.162.2" "uvicorn==0.54.0" "jinja2==3.1.6" "httpx==0.28.1" \
+RUN pip --python /opt/venv/bin/python install "bcrypt==5.0.0" "fastapi==0.168.4" "uvicorn==0.58.0" "jinja2==3.1.6" "httpx==0.29.0" \
       "psycopg[binary]>=3.2,<4" "psycopg-pool>=3.2,<4" "pydantic-settings>=2.6,<3" \
       "pillow==13.0.0"
 COPY pyproject.toml README.md ./

@@ -1,7 +1,7 @@
 name: reeldex-dev
 services:
   postgres:
-    image: pgvector/pgvector:0.8.1-pg17
+    image: pgvector/pgvector:1.0.0-pg17
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -21,7 +21,7 @@ services:
   #  https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF/resolve/main/bge-m3-q8_0.gguf)
   # Reuses the llama.cpp image already on this machine; no device is given to it.
   embed:
-    image: ghcr.io/ggml-org/llama.cpp:server-vulkan-b11459
+    image: ghcr.io/ggml-org/llama.cpp:server-vulkan-b13597
     restart: unless-stopped
     command: >
       -m /models/bge-m3-q8_0.gguf --embeddings --pooling cls -dev none -ngl 0

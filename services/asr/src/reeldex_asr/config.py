@@ -32,7 +32,7 @@ class Settings:
 
     diar_dir: str = field(default_factory=lambda: os.environ.get("ASR_DIAR_DIR", "/opt/diarization"))
     diar_threads: int = field(default_factory=lambda: _int("ASR_DIAR_THREADS", 4))
-    diar_threshold: float = field(default_factory=lambda: float(os.environ.get("ASR_DIAR_THRESHOLD", "0.5")))
+    diar_threshold: float = field(default_factory=lambda: float(os.environ.get("ASR_DIAR_THRESHOLD", "0.8")))
 
 
 def get_settings() -> Settings:

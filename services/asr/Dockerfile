@@ -10,8 +10,8 @@ ARG ALPINE=alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d2
 
 # ---------------------------------------------------------------- whisper.cpp
 FROM ${ALPINE} AS whisper-build
-ARG WHISPER_TAG=v1.9.4
-ARG WHISPER_COMMIT=927cfce34f31707e17f2bff35c349632fb9e2c3a
+ARG WHISPER_TAG=v1.9.6
+ARG WHISPER_COMMIT=96ec4d9823e9d0211944172da35f9f29134af990
 RUN apk add --no-cache build-base cmake git ca-certificates linux-headers \
       vulkan-loader-dev vulkan-headers shaderc spirv-headers
 RUN git clone --depth 1 --branch ${WHISPER_TAG} https://github.com/ggml-org/whisper.cpp /src \
@@ -27,11 +27,13 @@ FROM ${ALPINE} AS diar-models
 RUN apk add --no-cache curl ca-certificates bzip2
 WORKDIR /m
 # pyannote segmentation 3.0 (MIT) and WeSpeaker ResNet34-LM (Apache-2.0) from k2-fsa/sherpa-onnx releases
+# Upstream replaced the ResNet34-LM file on 2026-12-07: same graph and weights, one new metadata key
+# (feature_normalize_type=global-mean), which makes sherpa-onnx subtract the feature mean.
 RUN curl -fsSL -o seg.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 \
     && curl -fsSL -o embedding.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx \
     && printf '%s  %s\n' \
        24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488 seg.tar.bz2 \
-       e9848563da86f263117134dfd7ad63c92355b37de492b55e325400c9d9c39012 embedding.onnx \
+       ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b embedding.onnx \
        | sha256sum -c - \
     && tar xjf seg.tar.bz2 \
     && mv sherpa-onnx-pyannote-segmentation-3-0/model.onnx segmentation.onnx \
@@ -40,14 +42,17 @@ RUN curl -fsSL -o seg.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/dow
 # ------------------------------------------ sherpa-onnx wheel (musl, system onnxruntime)
 FROM ${ALPINE} AS sherpa-build
 # keep in step with requirements.txt (updatecli bumps both)
-ARG SHERPA_VERSION=1.13.8
-ARG SHERPA_SHA256=68e638f745df120a7fae268b7bae0eaab2362b5ad76fe3389bece1d3cd63272c
+# LTO is switched off below: sherpa-onnx 2.x turns it on, and gcc LTO cannot link Alpine's fortify headers.
+ARG SHERPA_VERSION=2.0.4
+ARG SHERPA_SHA256=87e02983232e28a948dd5adb75f9bc042645573c73ecb9d8342b259545fd1d00
 RUN apk add --no-cache build-base cmake git curl ca-certificates linux-headers \
       python3 python3-dev py3-pip py3-setuptools py3-wheel onnxruntime-dev
 WORKDIR /w
 RUN curl -fsSL -o sherpa.tar.gz https://files.pythonhosted.org/packages/source/s/sherpa-onnx/sherpa_onnx-${SHERPA_VERSION}.tar.gz \
     && echo "${SHERPA_SHA256}  sherpa.tar.gz" | sha256sum -c - \
-    && mkdir src && tar xzf sherpa.tar.gz -C src --strip-components=1
+    && mkdir src && tar xzf sherpa.tar.gz -C src --strip-components=1 \
+    && sed -i 's/set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)/set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)/' src/CMakeLists.txt \
+    && grep -q 'set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)' src/CMakeLists.txt
 WORKDIR /w/src
 # SHERPA_ONNXRUNTIME_* make its cmake use Alpine's onnxruntime instead of downloading a glibc build.
 ENV SHERPA_ONNXRUNTIME_INCLUDE_DIR=/usr/include/onnxruntime \

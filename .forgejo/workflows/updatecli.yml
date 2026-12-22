@@ -44,8 +44,8 @@ env:
   # Set to 1 for a shallow clone when no job step needs history.
   CLONE_DEPTH: "0"
   # Linux amd64 release tarballs. Version and checksum change together.
-  UPDATECLI_VERSION: "0.123.0"
-  UPDATECLI_SHA256: "a0cc40caee73c6efb217762a94ab90ef57617b651409d0077524f13cc07e0760"
+  UPDATECLI_VERSION: "0.127.0"
+  UPDATECLI_SHA256: "e9dd6e794b564914adf4aa7cb37e48b062378cd34890467cb9c893e94f6e23e2"
 
 jobs:
   updatecli:

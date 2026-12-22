@@ -5,8 +5,8 @@
 #      newest tag from the UPSTREAM registry. Where the file also pins a
 #      digest (oauth2-proxy, searxng), the digest of that tag is rewritten
 #      together with the tag; where it pins the tag only, only the tag moves.
-#   2. rolling tags (alpine:3.23, alpine:3.24): the tag
-#      stays, only the @sha256 digest moves. One PR covers all of them.
+#   2. rolling tag (alpine:3.24): the tag stays, only the @sha256 digest
+#      moves.
 #
 # To adapt:
 #   * image / tagfilter in the sources: the UPSTREAM registry path. Updatecli
@@ -337,13 +337,6 @@ actions:
 {{- end }}
 # Rolling tags: the tag in the file is kept, only the digest is refreshed.
 sources:
-  alpine:
-    name: 'digest of alpine:3.23'
-    kind: dockerdigest
-    spec:
-      image: alpine
-      tag: '3.23'
-      hidetag: true
   alpine-python:
     name: 'digest of alpine:3.24'
     kind: dockerdigest
@@ -352,22 +345,8 @@ sources:
       tag: '3.24'
       hidetag: true
 targets:
-  alpine:
-    name: 'alpine:3.23 digest (reeldex-postgres base)'
-    kind: file
-    sourceid: alpine
-    {{- if .scm.enabled }}
-    scmid: forgejo
-    {{- end }}
-    spec:
-      files:
-        - deploy/postgres/Dockerfile
-        - .forgejo/workflows/image.yml
-        - deploy/prod/README.md
-      matchpattern: 'alpine:3\.23@sha256:[0-9a-f]{64}'
-      replacepattern: 'alpine:3.23{{ source "alpine" }}'
   alpine-python:
-    name: 'alpine:3.24 digest (base of reeldex-web, -radicale, -worker, reeldex-asr and the CI job containers)'
+    name: 'alpine:3.24 digest (base of reeldex-web, -radicale, -worker, -postgres, reeldex-asr and the CI job containers)'
     kind: file
     sourceid: alpine-python
     {{- if .scm.enabled }}
@@ -377,11 +356,11 @@ targets:
       files:
         - deploy/worker/Dockerfile
         - deploy/web/Dockerfile
+        - deploy/postgres/Dockerfile
         - deploy/radicale/Dockerfile
         - deploy/prod/README.md
         - .forgejo/workflows/image.yml
         - .forgejo/workflows/ci.yml
-        - .forgejo/workflows/image.yml
         - .forgejo/workflows/updatecli.yml
         - services/asr/Dockerfile
         - services/asr/Dockerfile.cuda

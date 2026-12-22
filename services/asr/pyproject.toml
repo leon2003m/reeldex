@@ -4,12 +4,12 @@ version = "0.1.0"
 description = "Speakr-compatible ASR service: whisper.cpp (GPU) + sherpa-onnx diarization (CPU)"
 requires-python = ">=3.11"
 dependencies = [
-  "fastapi==0.162.1",
-  "uvicorn==0.54.0",
-  "python-multipart==0.0.33",
-  "httpx==0.28.1",
-  "numpy==2.5.4",
-  "sherpa-onnx==1.13.8",
+  "fastapi==0.168.4",
+  "uvicorn==0.58.0",
+  "python-multipart==0.0.37",
+  "httpx==0.29.0",
+  "numpy==2.5.5",
+  "sherpa-onnx==2.0.4",
 ]
 
 [project.optional-dependencies]

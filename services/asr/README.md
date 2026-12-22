@@ -22,17 +22,17 @@ client --multipart--> FastAPI (:9000)  --ffmpeg--> 16 kHz mono wav --HTTP--> whi
   with an argv list and `-protocol_whitelist file`, and the temp dir is removed in `finally`.
 - Limits (env): `ASR_MAX_UPLOAD_MB` 512, `ASR_MAX_DURATION_S` 14400, `ASR_MAX_QUEUE` 16, `ASR_JOB_TIMEOUT_S` 1800,
   `ASR_FFMPEG_TIMEOUT_S` 600. Other: `ASR_WHISPER_THREADS`, `ASR_USE_GPU=0` (CPU), `ASR_WHISPER_DEVICE`,
-  `ASR_WHISPER_EXTRA_ARGS`, `ASR_DIAR_THRESHOLD` (0.5).
+  `ASR_WHISPER_EXTRA_ARGS`, `ASR_DIAR_THRESHOLD` (0.8; a higher value gives fewer speakers).
 
 ## Pinned versions
 
 | What | Version |
 |---|---|
 | Base image | `alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf` (CUDA variant: `nvidia/cuda:12.9.1-*-ubuntu24.04`) |
-| whisper.cpp | tag `v1.9.4`, commit `927cfce34f31707e17f2bff35c349632fb9e2c3a` (verified in build) |
+| whisper.cpp | tag `v1.9.6`, commit `96ec4d9823e9d0211944172da35f9f29134af990` (verified in build) |
 | Whisper model | `ggml-large-v3-turbo-q5_0.bin` + Silero VAD `ggml-silero-v5.1.2.bin` (mounted read-only at `/models`) |
-| Diarization models | pyannote segmentation 3.0 tarball sha256 `24615ee8...6488` (model.onnx `220ad67c...1079`), WeSpeaker `wespeaker_en_voxceleb_resnet34_LM.onnx` sha256 `e9848563...9012`; both checked at build |
-| Python deps | `requirements.txt` (fastapi 0.162.1, uvicorn 0.54.0, python-multipart 0.0.33, httpx 0.28.1, numpy 2.5.4, sherpa-onnx 1.13.8, built from sdist `68e638f7...272c` on Alpine) |
+| Diarization models | pyannote segmentation 3.0 tarball sha256 `24615ee8...6488` (model.onnx `220ad67c...1079`), WeSpeaker `wespeaker_en_voxceleb_resnet34_LM.onnx` sha256 `ce2c5db3...e39b` (re-published upstream 2026-12-07); both checked at build |
+| Python deps | `requirements.txt` (fastapi 0.168.4, uvicorn 0.58.0, python-multipart 0.0.37, httpx 0.29.0, numpy 2.5.5, sherpa-onnx 2.0.4, built from sdist `87e02983...1d00` on Alpine) |
 
 ## Run
 

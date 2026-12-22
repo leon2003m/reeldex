@@ -37,7 +37,7 @@ jobs:
       TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
       # Base image of the postgres (pgvector) image (build arg ALPINE_IMAGE), through the registry proxy. Same
       # digest as the default in deploy/postgres/Dockerfile.
-      ALPINE_IMAGE: ${{ vars.REGISTRY }}/dockerhub/library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+      ALPINE_IMAGE: ${{ vars.REGISTRY }}/dockerhub/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
     steps:
       - name: Install tools
         env:

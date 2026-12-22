@@ -4,24 +4,24 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reeldex"
-version = "0.2.1"
+version = "0.2.2"
 description = "Local video-to-knowledge pipeline"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
-  "httpx==0.28.1",
-  "onnxruntime==1.31.1",
-  "rapidocr==3.10.0",
-  "trafilatura==2.3.1",
+  "httpx==0.29.0",
+  "onnxruntime==1.32.0",
+  "rapidocr==3.10.1",
+  "trafilatura==2.4.0",
   "pypdf==6.21.4",  # menu PDFs: text layer of a restaurant menu (homepage.py)
   "psycopg[binary]>=3.2,<4",
   "psycopg-pool>=3.2,<4",
   "pydantic-settings>=2.6,<3",
-  "yt-dlp==2026.10.26",
+  "yt-dlp==2026.12.12",
   "matrix-nio[e2e]==0.26.0",  # E2EE via vodozemac (no libolm)
-  "fastapi==0.162.2",  # web UI
-  "uvicorn==0.54.0",
+  "fastapi==0.168.4",  # web UI
+  "uvicorn==0.58.0",
   "jinja2==3.1.6",
   "pillow==13.0.0",  # avatar upload: decode, centre-crop, re-encode to WebP
   "bcrypt==5.0.0",  # hash of the calendar token; Radicale verifies it

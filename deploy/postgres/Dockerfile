@@ -4,14 +4,15 @@
 # packages with unfixed findings. Here there is no gosu/su-exec at all: the image is always started
 # as user 999:999 (see deploy/prod/compose.yaml) and docker-entrypoint.sh (small POSIX sh) does the
 # first-start work the official entrypoint does: initdb, password, database, init scripts.
-# pgvector 0.8.7 is built from the sha256-pinned source tarball against postgresql17-dev, because the
-# Alpine package is older (0.8.1). Nothing from the build stage except the extension files is copied.
+# pgvector (PGVECTOR_VERSION) is built from the sha256-pinned source tarball against postgresql17-dev,
+# because the Alpine package is older. Nothing from the build stage except the extension files is copied.
+# A new pgvector version needs a new migration with `ALTER EXTENSION vector UPDATE` (see 0042).
 # Build: docker build -f deploy/postgres/Dockerfile -t local/reeldex-postgres deploy/postgres
 # Base image. CI builds pass ALPINE_IMAGE as <registry>/dockerhub/library/alpine:...@sha256:... (registry
 # proxy, same digest); the default builds straight from Docker Hub for local development.
-ARG ALPINE_IMAGE=alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
-ARG PGVECTOR_VERSION=0.8.7
-ARG PGVECTOR_SHA256=cac0b10c360f05b2d521200105ba3697e773d4cd3731f5a915a7e37ebe0bea85
+ARG ALPINE_IMAGE=alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+ARG PGVECTOR_VERSION=1.0.0
+ARG PGVECTOR_SHA256=4c51677b5620bce4544f06b34e354805ce05662be58927ae6119ce54c4d15952
 
 FROM ${ALPINE_IMAGE} AS build
 ARG PGVECTOR_VERSION

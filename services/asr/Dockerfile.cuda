@@ -11,8 +11,8 @@ ARG RUNTIME_IMAGE=nvidia/cuda:12.9.1-runtime-ubuntu24.04
 FROM ${BUILD_IMAGE} AS whisper-build
 ARG BUILD_PKGS=""
 ARG CMAKE_FLAGS="-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75;86;89"
-ARG WHISPER_TAG=v1.9.4
-ARG WHISPER_COMMIT=927cfce34f31707e17f2bff35c349632fb9e2c3a
+ARG WHISPER_TAG=v1.9.6
+ARG WHISPER_COMMIT=96ec4d9823e9d0211944172da35f9f29134af990
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential cmake git ca-certificates ${BUILD_PKGS} \
     && rm -rf /var/lib/apt/lists/*
@@ -29,11 +29,13 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 RUN apk add --no-cache curl ca-certificates bzip2
 WORKDIR /m
 # pyannote segmentation 3.0 (MIT) and WeSpeaker ResNet34-LM (Apache-2.0) from k2-fsa/sherpa-onnx releases
+# Upstream replaced the ResNet34-LM file on 2026-12-07: same graph and weights, one new metadata key
+# (feature_normalize_type=global-mean), which makes sherpa-onnx subtract the feature mean.
 RUN curl -fsSL -o seg.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 \
     && curl -fsSL -o embedding.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx \
     && printf '%s  %s\n' \
        24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488 seg.tar.bz2 \
-       e9848563da86f263117134dfd7ad63c92355b37de492b55e325400c9d9c39012 embedding.onnx \
+       ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b embedding.onnx \
        | sha256sum -c - \
     && tar xjf seg.tar.bz2 \
     && mv sherpa-onnx-pyannote-segmentation-3-0/model.onnx segmentation.onnx \
