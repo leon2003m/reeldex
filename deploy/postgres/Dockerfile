@@ -6,7 +6,8 @@
 # first-start work the official entrypoint does: initdb, password, database, init scripts.
 # pgvector (PGVECTOR_VERSION) is built from the sha256-pinned source tarball against postgresql17-dev,
 # because the Alpine package is older. Nothing from the build stage except the extension files is copied.
-# A new pgvector version needs a new migration with `ALTER EXTENSION vector UPDATE` (see 0042).
+# roles.sh runs on every start (when its secrets exist) and also updates the extension. A new
+# pgvector version still needs a migration like 0042 for stacks without the role secrets.
 # Build: docker build -f deploy/postgres/Dockerfile -t local/reeldex-postgres deploy/postgres
 # Base image. CI builds pass ALPINE_IMAGE as <registry>/dockerhub/library/alpine:...@sha256:... (registry
 # proxy, same digest); the default builds straight from Docker Hub for local development.
@@ -41,6 +42,7 @@ RUN delgroup ping \
  && chmod 700 /var/lib/postgresql/data
 COPY --from=build /out/ /
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY --chmod=755 roles.sh /usr/local/bin/reeldex-roles.sh
 ENV PGDATA=/var/lib/postgresql/data
 USER 999:999
 EXPOSE 5432

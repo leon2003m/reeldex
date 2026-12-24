@@ -63,7 +63,7 @@ key; evidence is appended per source) → `geocode` → `autophoto` → `website
 notes) → `memory` (optional pointer sink) → `notify` (bot reply).
 
 Failed stages retry; permanent errors are shown in the app and can be retried or re-run from a given
-stage. `DESIGN.md` has the full design and `docs/` has proposals for upcoming work. `docs/release-notes-0.2.2.md` lists what changed in this release; `docs/release-notes-0.2.0.md` lists the features of 0.2.
+stage. `DESIGN.md` has the full design and `docs/` has proposals for upcoming work. `docs/release-notes-0.2.3.md` lists what changed in this release; `docs/release-notes-0.2.0.md` lists the features of 0.2.
 
 ## Requirements
 
@@ -104,6 +104,13 @@ Check `deploy/dev/compose.web.yaml` for the oauth2-proxy variables (OIDC issuer,
 redirect URL such as `https://reeldex.example.com/oauth2/callback`) and terminate TLS in your own
 reverse proxy. The web process listens on `127.0.0.1:18170` (`REELDEX_WEB_PORT`) when run directly.
 
+The services do not use the Postgres superuser. The worker and the bots use the role `reeldex_app`
+(it owns the tables and runs the migrations), the web app `reeldex_web`, the AI link export
+`reeldex_export`. The one-shot service `db-roles` (prod: the postgres image) sets them up. The web
+app does not migrate: it waits until the worker or `reeldex migrate` has applied the schema. After a
+`reeldex migrate` from the host, run `docker compose ... up db-roles` to hand new tables to
+`reeldex_app`.
+
 Then save a first video from the CLI to check the whole chain:
 
 ```sh
@@ -120,6 +127,7 @@ Everything is `REELDEX_*` environment variables, read from the environment or a 
 | Variable | Meaning |
 |---|---|
 | `REELDEX_DATABASE_URL` | Postgres connection string |
+| `REELDEX_DATABASE_PASSWORD_FILE` | File with the database password; it replaces the password in the URL |
 | `REELDEX_LLM_BASE_URL`, `REELDEX_LLM_API_KEY` | OpenAI-compatible chat/vision endpoint (default `http://127.0.0.1:8086`); `REELDEX_LLM_API_KEY_FILE`, `REELDEX_LLM_CA_FILE`, `REELDEX_LLM_MODEL` also exist |
 | `REELDEX_EMBED_BASE_URL` | Embeddings endpoint (default `http://127.0.0.1:8087`, model `bge-m3`) |
 | `REELDEX_ASR_BASE_URL` | Speech-to-text service |
@@ -127,7 +135,7 @@ Everything is `REELDEX_*` environment variables, read from the environment or a 
 | `REELDEX_MEDIA_DIR`, `REELDEX_VAULT_DIR`, `REELDEX_SECRETS_DIR` | Data directories (defaults `var/media`, `var/vault`, `secrets/`, all gitignored) |
 | `REELDEX_GEOCODER`, `REELDEX_PHOTON_URL` | `none` or `photon` |
 | `REELDEX_WEB_PORT`, `REELDEX_WEB_TILES_FILE` | Web port (18170) and the basemap file |
-| `REELDEX_AUTO_MIGRATE` | Apply migrations on start (default `true`) |
+| `REELDEX_AUTO_MIGRATE` | Apply migrations on start (default `true`; the web app never migrates on Postgres) |
 
 Video files are deleted after `REELDEX_VIDEO_RETENTION_DAYS` (default 90; `0` keeps every video); transcripts, frames and entries stay. The worker checks for expired videos about once an hour while it is idle (`REELDEX_RETENTION_SWEEP_INTERVAL_S`, `REELDEX_RETENTION_SWEEP_BATCH`). It deletes only video files, never frames or audio. An uploaded video file never expires. It skips a source that has a queued or running job. The switch "Keep video" on a source page stops the deletion for that video. The source page plays a stored video and the timestamp chips seek the player. The account page shows how much disk the stored videos use.
 
@@ -263,7 +271,7 @@ python3.14 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 cp deploy/dev/.env.example deploy/dev/.env   # set a password; keep REELDEX_DATABASE_URL in sync
 docker compose -f deploy/dev/compose.yaml -p reeldex-dev up -d   # Postgres+pgvector on 127.0.0.1:54329
 
-.venv/bin/reeldex migrate                    # idempotent; worker/bot/telegram/web also run it on start
+.venv/bin/reeldex migrate                    # idempotent; worker/bot/telegram also run it on start
 .venv/bin/reeldex ingest 'https://www.youtube.com/watch?v=jNQXAC9IVRw'   # or a local video path
 .venv/bin/reeldex worker --once              # run until no job is claimable (omit --once to loop)
 .venv/bin/reeldex status <source-id>

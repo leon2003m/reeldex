@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reeldex"
-version = "0.2.2"
+version = "0.2.3"
 description = "Local video-to-knowledge pipeline"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
@@ -14,7 +14,7 @@ dependencies = [
   "onnxruntime==1.32.0",
   "rapidocr==3.10.1",
   "trafilatura==2.4.0",
-  "pypdf==6.21.4",  # menu PDFs: text layer of a restaurant menu (homepage.py)
+  "pypdf==7.4.2",  # menu PDFs: text layer of a restaurant menu (homepage.py)
   "psycopg[binary]>=3.2,<4",
   "psycopg-pool>=3.2,<4",
   "pydantic-settings>=2.6,<3",

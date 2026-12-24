@@ -3,13 +3,18 @@ psycopg 3 (default, unchanged), `sqlite:///path` is the adapter in sqlite_db.py 
 for the dialect rules). Call sites hold a connection of either kind and write PG-dialect SQL;
 where a statement genuinely differs they branch once on `is_sqlite(conn)`."""
 
+import contextlib
+import logging
 import struct
+import time
 import uuid
 from contextlib import contextmanager
 from importlib import resources
 
 from . import sqlite_db
 from .config import Settings
+
+log = logging.getLogger("reeldex.migrate")
 
 # psycopg is optional: a SQLite-only install (the serverless app) never imports it.
 try:
@@ -157,3 +162,30 @@ def migrate(settings: Settings) -> list[str]:
     finally:
         conn.close()
     return applied
+
+
+def pending_migrations(settings: Settings) -> list[str]:
+    """Postgres migrations of this code that the database does not have yet. Only reads."""
+    with contextlib.closing(connect(settings, autocommit=True)) as conn:
+        try:
+            done = {r["version"] for r in conn.execute("SELECT version FROM schema_migrations")}
+        except psycopg.errors.UndefinedTable:
+            done = set()
+    return [version for version, _ in _migration_files() if version not in done]
+
+
+def wait_for_schema(settings: Settings, interval: float = 5.0) -> None:
+    """Block until the schema is at least as new as this code. For the web app, which has no
+    right to migrate: until then it does not listen, so its health check fails."""
+    while True:
+        try:
+            pending = pending_migrations(settings)
+        except DB_ERROR as e:
+            log.error("database not ready (%s); retrying in %.0fs", e, interval)
+        else:
+            if not pending:
+                return
+            log.error("database schema is older than this code (pending: %s); the worker or "
+                      "`reeldex migrate` must apply it; retrying in %.0fs",
+                      ", ".join(pending), interval)  # fmt: skip
+        time.sleep(interval)

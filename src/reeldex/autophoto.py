@@ -54,6 +54,7 @@ from urllib.parse import urlsplit as _urlsplit
 import httpx
 from PIL import Image
 
+from . import imaging
 from .config import Settings
 from .db import is_sqlite
 from .geocode import (
@@ -950,15 +951,12 @@ def search_query(payload: dict, etype: str) -> str:
 
 def downscale_jpeg(data: bytes, side: int = 768) -> bytes | None:
     try:
-        with Image.open(io.BytesIO(data)) as im:
-            im.load()
-            im = im.convert("RGB")
-            im.thumbnail((side, side))
-            buf = io.BytesIO()
-            im.save(buf, "JPEG", quality=80)
-            return buf.getvalue()
-    except (OSError, ValueError, Image.DecompressionBombError):
+        im = imaging.load(data, side, alpha=False, resample=Image.Resampling.BICUBIC)
+    except imaging.PictureError:
         return None
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=80)
+    return buf.getvalue()
 
 
 def vision_messages(payload: dict, etype: str, jpeg: bytes, nonce: str) -> list[dict]:
@@ -1038,6 +1036,9 @@ def picture_search(web: Web, payload: dict, etype: str) -> Found | None:
 # ---- one entry ---------------------------------------------------------------------------------
 
 
+FLAT_SIDE = 768  # px: enough to judge alpha and colours
+
+
 def looks_flat(im: Image.Image) -> bool:
     """A logo, icon or placeholder rather than a photo: mostly transparent, one colour taking
     over half the picture, or only a handful of colours."""
@@ -1066,11 +1067,9 @@ def encode(data: bytes, strict: bool = False
         return None
     if strict:
         try:
-            with Image.open(io.BytesIO(data)) as im:
-                im.load()
-                if looks_flat(im):
-                    return None
-        except (OSError, ValueError, Image.DecompressionBombError):
+            if looks_flat(imaging.load(data, FLAT_SIDE)):
+                return None
+        except imaging.PictureError:
             return None
     return files, dims
 

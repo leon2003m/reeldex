@@ -1,7 +1,8 @@
 #!/bin/sh
-# First-start setup, then exec postgres. Runs as the postgres user (999); there is no privilege drop.
+# First-start setup and role setup, then exec postgres. Runs as the postgres user (999); there is no privilege drop.
 # Env: POSTGRES_USER (superuser, default postgres), POSTGRES_PASSWORD_FILE or POSTGRES_PASSWORD
 # (required on first start), POSTGRES_DB (default: the user name). PGDATA must be writable by 999.
+# On every start reeldex-roles.sh sets up the least-privilege roles if their secret files exist.
 set -eu
 
 case "${1:-}" in ''|-*) set -- postgres "$@" ;; esac
@@ -42,6 +43,27 @@ if [ "$1" = postgres ] && [ ! -s "$PGDATA/PG_VERSION" ]; then
     pg_ctl -D "$PGDATA" -m fast -w stop >/dev/null
     unset PGUSER PGDATABASE
     echo "PostgreSQL init process complete; ready for start up."
+fi
+
+if [ "$1" = postgres ]; then
+    # A second socket-only server with its own socket directory: the health check (default socket)
+    # and the clients (TCP) see the database only when the roles are ready.
+    user="${POSTGRES_USER:-postgres}"
+    secrets="${REELDEX_SECRETS:-/run/secrets}"
+    if [ -e "$secrets/pg_app_password" ] || [ -e "$secrets/pg_web_password" ] \
+        || [ -e "$secrets/pg_export_password" ]; then
+        sock="$(mktemp -d)"
+        pg_ctl -D "$PGDATA" -o "-c listen_addresses='' -c unix_socket_directories=$sock" \
+            -t 600 -w start >/dev/null
+        if ! PGHOST="$sock" PGUSER="$user" PGDATABASE="${POSTGRES_DB:-$user}" reeldex-roles.sh; then
+            pg_ctl -D "$PGDATA" -m fast -w stop >/dev/null
+            exit 1
+        fi
+        pg_ctl -D "$PGDATA" -m fast -w stop >/dev/null
+        rmdir "$sock"
+    else
+        reeldex-roles.sh  # logs that the step is skipped
+    fi
 fi
 
 exec "$@"

@@ -12,10 +12,38 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      # TCP: the server of the first-start setup listens on the socket only
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
+  # One-shot: the least-privilege roles, extension and grants (deploy/postgres/roles.sh; the prod
+  # image runs it itself on every start). App services wait for it. The passwords are dev defaults.
+  db-roles:
+    image: pgvector/pgvector:1.0.0-pg17
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      APP_PASSWORD: ${REELDEX_PG_APP_PASSWORD:-dev-app}
+      WEB_PASSWORD: ${REELDEX_PG_WEB_PASSWORD:-dev-web}
+      EXPORT_PASSWORD: ${REELDEX_PG_EXPORT_PASSWORD:-dev-export}
+    user: "999:999"
+    entrypoint: ["/bin/sh", "-euc"]
+    # printf is a shell builtin: the passwords are never on a command line
+    command:
+      - |
+        export REELDEX_SECRETS="$$(mktemp -d)"
+        printf '%s\n' "$$APP_PASSWORD" > "$$REELDEX_SECRETS/pg_app_password"
+        printf '%s\n' "$$WEB_PASSWORD" > "$$REELDEX_SECRETS/pg_web_password"
+        printf '%s\n' "$$EXPORT_PASSWORD" > "$$REELDEX_SECRETS/pg_export_password"
+        exec sh /roles.sh
+    volumes:
+      - ../postgres/roles.sh:/roles.sh:ro
+    depends_on:
+      postgres: {condition: service_healthy}
   # bge-m3 embeddings (1024d), CPU only, loopback only. Model: var/models/bge-m3-q8_0.gguf
   # (curl -L -o var/models/bge-m3-q8_0.gguf
   #  https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF/resolve/main/bge-m3-q8_0.gguf)

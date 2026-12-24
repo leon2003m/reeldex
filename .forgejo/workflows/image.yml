@@ -113,10 +113,20 @@ jobs:
           registry="${GITHUB_SERVER_URL#https://}"
           short="$(git -C src rev-parse --short=7 HEAD)"
           printf '%s' "$REGISTRY_TOKEN" | buildah login --username ci-images --password-stdin "$registry"
+          # The gate is only as good as its database: get it once, print its date, stop when it is old
+          # (a stale mirror lets a published High through). The scans below use this same database.
+          trivy image --download-db-only --no-progress
+          trivy version
+          updated="$(trivy version --format json | tr -d ' \n' \
+            | sed -n 's/.*"VulnerabilityDB":{[^}]*"UpdatedAt":"\([^"]*\)".*/\1/p')"
+          if [ -z "$updated" ]; then echo "Trivy DB date not found" >&2; exit 1; fi
+          age=$(( ($(date -u +%s) - $(date -u -d "$(echo "$updated" | cut -c1-19 | tr T ' ')" +%s)) / 3600 ))
+          echo "Trivy DB of $updated, $age hours old"
+          if [ "$age" -ge 48 ]; then echo "Trivy DB is older than 48 hours" >&2; exit 1; fi
           printf '### Pushed images\n\n' >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           for name in web radicale postgres worker; do
             buildah push "local/reeldex-$name:$GITHUB_SHA" "docker-archive:/tmp/$name.tar:reeldex-$name:scan"
-            trivy image --input "/tmp/$name.tar" --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --no-progress
+            trivy image --skip-db-update --input "/tmp/$name.tar" --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --no-progress
             rm "/tmp/$name.tar"
             image="$registry/apps/reeldex-$name"
             buildah push --format docker --digestfile "digest-$name" \

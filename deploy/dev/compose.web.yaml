@@ -7,6 +7,9 @@
 #   default web -> postgres/embed/photon    (outgoing only: web does not listen on this network)
 # No published port. Route: Traefik dynamic file reeldex.yml.
 #
+# The web app does not migrate: on a fresh database it waits until the worker (compose.app.yaml)
+# or `reeldex migrate` on the host has applied the schema.
+#
 # Secrets (mode 600, owner 1000; both containers run as 1000):
 #   secrets/web_oidc_client_secret  OIDC client `reeldex` at your OIDC provider
 #   secrets/web_oidc_cookie_secret  32 random bytes, base64url
@@ -27,7 +30,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
-      REELDEX_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REELDEX_DATABASE_URL: postgresql://reeldex_web:${REELDEX_PG_WEB_PASSWORD:-dev-web}@postgres:5432/${POSTGRES_DB}
       REELDEX_EMBED_BASE_URL: http://embed:8080
       REELDEX_MEDIA_DIR: /data/media
       REELDEX_SECRETS_DIR: /nonexistent
@@ -77,7 +80,8 @@ services:
       asr:
       auth:
         aliases: [web-internal]
-    depends_on: [postgres]
+    depends_on:
+      db-roles: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; urllib.request.urlopen('http://web-internal:18170/static/app.css', timeout=3)"]
       interval: 30s
@@ -155,7 +159,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
-      REELDEX_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REELDEX_DATABASE_URL: postgresql://reeldex_export:${REELDEX_PG_EXPORT_PASSWORD:-dev-export}@postgres:5432/${POSTGRES_DB}
       REELDEX_SECRETS_DIR: /nonexistent
     tmpfs:
       - /tmp
@@ -163,7 +167,8 @@ services:
       default:
       ai:
         aliases: [ai-export-internal]
-    depends_on: [postgres]
+    depends_on:
+      db-roles: {condition: service_completed_successfully}
 
 networks:
   auth:

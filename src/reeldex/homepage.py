@@ -857,19 +857,15 @@ def menu_images(page: Page, hinted: bool, limit: int) -> list[str]:
 def prepare_image(data: bytes, max_pixels: int) -> bytes | None:
     """The picture as JPEG bytes (scaled down), None when it is no usable picture: not a
     jpeg / png / webp, too small to be a menu, or so big that decoding it is refused (the size
-    is read from the header before any pixel is decoded)."""
+    is read from the header before any pixel is decoded, see imaging)."""
     try:
-        from PIL import Image  # lazy
+        from PIL.Image import Resampling  # lazy (Pillow)
 
-        with Image.open(io.BytesIO(data)) as im:
-            if im.format not in ("JPEG", "PNG", "WEBP"):
-                return None
-            w, h = im.size
-            if w * h > max_pixels or w * h < IMAGE_MIN_PIXELS or max(w, h) < IMAGE_MIN_SIDE:
-                return None
-            im.load()
-            rgb = im.convert("RGB")
-        rgb.thumbnail((IMAGE_OCR_SIDE, IMAGE_OCR_SIDE))
+        from . import imaging
+
+        rgb = imaging.load(data, IMAGE_OCR_SIDE, formats=("JPEG", "PNG", "WEBP"), alpha=False,
+                           min_side=IMAGE_MIN_SIDE, min_pixels=IMAGE_MIN_PIXELS,
+                           max_pixels=max_pixels, resample=Resampling.BICUBIC)
         out = io.BytesIO()
         rgb.save(out, "JPEG", quality=90)
         return out.getvalue()

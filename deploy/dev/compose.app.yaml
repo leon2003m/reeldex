@@ -36,7 +36,8 @@ x-reeldex: &reeldex
   tmpfs:
     - /tmp:size=2g,uid=1000,gid=1000,mode=1777
   environment: &reeldex-env
-    REELDEX_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    # role reeldex_app (compose.yaml: db-roles). The dev passwords must be URL-safe.
+    REELDEX_DATABASE_URL: postgresql://reeldex_app:${REELDEX_PG_APP_PASSWORD:-dev-app}@postgres:5432/${POSTGRES_DB}
     REELDEX_LLM_BASE_URL: ${STACK_LLM_BASE_URL:?set STACK_LLM_BASE_URL in deploy/dev/.env}
     REELDEX_LLM_CA_FILE: /etc/reeldex/ca/${STACK_LLM_CA_NAME:?set STACK_LLM_CA_NAME in deploy/dev/.env}
     # Passed through explicitly from deploy/dev/.env (no env_file: keeps DB/SearXNG secrets out).
@@ -69,7 +70,9 @@ x-reeldex: &reeldex
     - ../../var/calendar/collections:/data/calendar
     - ../../var/calendar/users:/data/calendar-users
     - ../../var/logs:/data/logs
-  depends_on: [postgres, embed]
+  depends_on: &reeldex-depends
+    db-roles: {condition: service_completed_successfully}
+    embed: {condition: service_started}
 
 services:
   worker:
@@ -80,7 +83,10 @@ services:
       <<: *reeldex-env
       REELDEX_YTDLP_PROXY: http://ytdlp-egress:3128  # yt-dlp only reaches the video platforms
       REELDEX_REDDIT_REDLIB_URL: http://redlib:8080  # Reddit source 2 (after the official API)
-    depends_on: [postgres, embed, searxng, ytdlp-egress]
+    depends_on:
+      <<: *reeldex-depends
+      searxng: {condition: service_started}
+      ytdlp-egress: {condition: service_started}
 
   # Egress proxy for yt-dlp only (Squid, domain allowlist, no private ranges; see deploy/ytdlp-egress/
   # and deploy/prod/README.md). The worker reaches it over the internal network `ytdlp`; only the proxy

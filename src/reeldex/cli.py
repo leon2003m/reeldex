@@ -709,7 +709,9 @@ def main(argv: list[str] | None = None) -> int:
     names = {cmd_worker: "worker", cmd_bot: "bot", cmd_telegram: "telegram", cmd_web: "web"}
     log_name = names.get(args.fn)  # only long-running processes get a file
     setup_logging(s.log_level, s.log_json, s.log_dir, log_name, s.log_keep_days)
-    if log_name and s.auto_migrate:  # a pulled image brings its schema: no separate step
+    if args.fn is cmd_web and not db.is_sqlite_url(s.database_url):
+        db.wait_for_schema(s)  # the web role cannot migrate: the worker does (app role)
+    elif log_name and s.auto_migrate:  # a pulled image brings its schema: no separate step
         applied = db.migrate(s)
         if applied:
             logging.getLogger("reeldex.migrate").info("applied migrations: %s", ", ".join(applied))

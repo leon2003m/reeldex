@@ -18,16 +18,18 @@ x-hardening: &hardening
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 
+# Database roles (deploy/postgres/roles.sh, set up by the postgres image): no service logs in as the
+# superuser. reeldex_app: worker, bot, migrations. reeldex_web: web. reeldex_export: ai-export.
 x-reeldex: &reeldex
   <<: *hardening
   image: ${REGISTRY:?}/forgejo/apps/reeldex-worker@${REELDEX_WORKER_DIGEST:?}
   user: "1000:1000"
   tmpfs:
     - /tmp:size=512m,uid=1000,gid=1000,mode=1777
+  secrets: [pg_app_password]
   environment: &reeldex-env
-    # TODO(infra/app): the app has no *_FILE setting for the database URL (src/reeldex/config.py),
-    # so the URL, including the password, comes from .env. See README.
-    REELDEX_DATABASE_URL: ${REELDEX_DATABASE_URL:?}
+    REELDEX_DATABASE_URL: postgresql://reeldex_app@postgres:5432/${POSTGRES_DB:?}
+    REELDEX_DATABASE_PASSWORD_FILE: /run/secrets/pg_app_password
     REELDEX_LLM_BASE_URL: ${STACK_LLM_BASE_URL:?}
     REELDEX_LLM_CA_FILE: /etc/reeldex/ca/${STACK_LLM_CA_NAME:?}
     REELDEX_LLM_CHAT_PATH: ${REELDEX_LLM_CHAT_PATH:?}
@@ -73,7 +75,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_DB: ${POSTGRES_DB:?}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-    secrets: [postgres_password]
+    secrets: [postgres_password, pg_app_password, pg_web_password, pg_export_password]
     volumes:
       - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/pgdata:/var/lib/postgresql/data
     tmpfs:
@@ -210,7 +212,8 @@ services:
     entrypoint: ["reeldex", "web", "--host", "web-internal"]
     user: "1000:1000"
     environment:
-      REELDEX_DATABASE_URL: ${REELDEX_DATABASE_URL:?}  # TODO(app): see worker
+      REELDEX_DATABASE_URL: postgresql://reeldex_web@postgres:5432/${POSTGRES_DB:?}
+      REELDEX_DATABASE_PASSWORD_FILE: /run/secrets/pg_web_password
       REELDEX_EMBED_BASE_URL: http://embed:8080
       REELDEX_MEDIA_DIR: /data/media
       REELDEX_SECRETS_DIR: /nonexistent
@@ -232,6 +235,7 @@ services:
       REELDEX_LOG_DIR: /data/logs
       REELDEX_AI_LINK_SECRET_FILE: /run/secrets/ai_link/ai_link_secret.conf  # feature is off without it
       REELDEX_AI_LINK_TTL_S: ${REELDEX_AI_LINK_TTL_S:-900}
+    secrets: [pg_web_password]
     volumes:
       - ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/app/ai_link:/run/secrets/ai_link:ro
       - ${REELDEX_ROOT:-/opt/docker/reeldex}/var/media:/data/media:ro
@@ -360,8 +364,10 @@ services:
     entrypoint: ["reeldex", "ai-export", "--host", "ai-export-internal"]
     user: "1000:1000"
     environment:
-      REELDEX_DATABASE_URL: ${REELDEX_DATABASE_URL:?}  # TODO(app): see worker
+      REELDEX_DATABASE_URL: postgresql://reeldex_export@postgres:5432/${POSTGRES_DB:?}
+      REELDEX_DATABASE_PASSWORD_FILE: /run/secrets/pg_export_password
       REELDEX_SECRETS_DIR: /nonexistent
+    secrets: [pg_export_password]
     tmpfs:
       - /tmp:size=16m,uid=1000,gid=1000,mode=1777
     networks:
@@ -376,6 +382,13 @@ secrets:
   # Plain file secrets (host mode/owner is what the container sees: see README for owners).
   postgres_password:
     file: ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/postgres_password
+  # read by postgres (uid 999) and by the service of the role (uid 1000): owner 1000, group 999, 0440
+  pg_app_password:
+    file: ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/pg_app_password
+  pg_web_password:
+    file: ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/pg_web_password
+  pg_export_password:
+    file: ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/pg_export_password
   web_oidc_client_secret:
     file: ${REELDEX_ROOT:-/opt/docker/reeldex}/secrets/web_oidc_client_secret
   web_oidc_cookie_secret:

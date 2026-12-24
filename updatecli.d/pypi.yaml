@@ -5,8 +5,8 @@
 # version) are left alone on purpose: they are not pins.
 #
 # Pins live in more than one file (pyproject.toml, deploy/web/Dockerfile,
-# services/asr/*): every file that carries a pin is listed in its target, so
-# they move together. The services/asr pins can differ from the main package
+# deploy/radicale/Dockerfile, services/asr/*): every file that carries a pin is listed
+# in its target, so they move together. The services/asr pins can differ from the main package
 # (fastapi 0.162.1 there, 0.162.2 here); after a bump they converge.
 #
 # The pypi source returns the newest release on PyPI. CI (ruff + pytest) runs
@@ -128,7 +128,77 @@ sources:
     kind: pypi
     spec:
       name: pytest
+  pypdf:
+    name: 'newest pypdf on PyPI'
+    kind: pypi
+    spec:
+      name: pypdf
+  bcrypt:
+    name: 'newest bcrypt on PyPI'
+    kind: pypi
+    spec:
+      name: bcrypt
+  icalendar:
+    name: 'newest icalendar on PyPI'
+    kind: pypi
+    spec:
+      name: icalendar
+  radicale:
+    name: 'newest radicale on PyPI'
+    kind: pypi
+    spec:
+      name: radicale
 targets:
+  pypdf:
+    name: 'pypdf {{ source "pypdf" }}'
+    kind: file
+    sourceid: pypdf
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+      matchpattern: 'pypdf==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'pypdf=={{ source "pypdf" }}'
+  bcrypt:
+    name: 'bcrypt {{ source "bcrypt" }}'
+    kind: file
+    sourceid: bcrypt
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+        - deploy/web/Dockerfile
+        - deploy/radicale/Dockerfile
+      matchpattern: 'bcrypt==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'bcrypt=={{ source "bcrypt" }}'
+  icalendar:
+    name: 'icalendar {{ source "icalendar" }}'
+    kind: file
+    sourceid: icalendar
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - pyproject.toml
+      matchpattern: 'icalendar==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'icalendar=={{ source "icalendar" }}'
+  radicale:
+    name: 'radicale {{ source "radicale" }}'
+    kind: file
+    sourceid: radicale
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      files:
+        - deploy/radicale/Dockerfile
+      matchpattern: 'radicale==[0-9][0-9A-Za-z.]*'
+      replacepattern: 'radicale=={{ source "radicale" }}'
   httpx:
     name: 'httpx {{ source "httpx" }}'
     kind: file
@@ -257,6 +327,7 @@ targets:
     spec:
       files:
         - pyproject.toml
+        - deploy/web/Dockerfile
       matchpattern: 'pillow==[0-9][0-9A-Za-z.]*'
       replacepattern: 'pillow=={{ source "pillow" }}'
   python-multipart:

@@ -2,7 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import quote, urlsplit, urlunsplit
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -16,8 +18,12 @@ class Settings(BaseSettings):
     )
 
     database_url: str = "postgresql://reeldex:change-me@127.0.0.1:54329/reeldex"
-    # Long-running processes (worker, bot, telegram, web) apply pending migrations on start, so an
+    # File holding the Postgres password; it replaces any password in database_url, which then
+    # needs only the user: postgresql://reeldex_web@postgres:5432/reeldex
+    database_password_file: Path | None = None
+    # Long-running processes (worker, bot, telegram) apply pending migrations on start, so an
     # update is pull + restart. Idempotent; a Postgres lock serialises containers starting at once.
+    # The web app never migrates on Postgres: it waits until the schema is current.
     auto_migrate: bool = True
     # Bulk media root. Plain files only (may live on NTFS/FUSE: no symlinks/chmod).
     media_dir: Path = REPO_ROOT / "var" / "media"
@@ -366,6 +372,21 @@ class Settings(BaseSettings):
     log_json: bool = True
     log_dir: Path | None = None  # set: each long-running process also writes <name>.log here
     log_keep_days: int = 30  # daily rotation, rotated files gzip-compressed, older ones deleted
+
+    @model_validator(mode="after")
+    def _apply_database_password_file(self):
+        if self.database_password_file and not self.database_url.startswith("sqlite:"):
+            password = self.database_password_file.read_text(encoding="utf-8").rstrip("\r\n")
+            if not password:
+                raise ValueError(f"{self.database_password_file}: empty database password file")
+            parts = urlsplit(self.database_url)
+            userinfo, at, hosts = parts.netloc.rpartition("@")
+            user = userinfo.partition(":")[0]
+            if not at or not user:
+                raise ValueError("database_url needs a user name to use database_password_file")
+            netloc = f"{user}:{quote(password, safe='')}@{hosts}"
+            self.database_url = urlunsplit(parts._replace(netloc=netloc))
+        return self
 
     @property
     def matrix_allowlist(self) -> dict[str, str]:

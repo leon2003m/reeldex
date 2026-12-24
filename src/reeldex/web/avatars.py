@@ -1,11 +1,11 @@
 """Profile photo upload: validation, centre-crop, re-encode, storage on disk.
 
 The uploaded photo is untrusted binary input. `process_avatar` accepts only real JPEG/PNG/WebP/GIF
-data under a byte cap and a pixel cap (decompression bombs), centre-crops it and re-encodes it as
-two WebP files from the decoded pixels only, so nothing of the original (EXIF, GPS, ICC, XMP,
-comments, trailing bytes) survives. File names come from the user's uuid and a random token,
-never from the upload. Files live in <avatar dir>/<user id>/, the only directory the web app
-writes to.
+data under a byte cap and a pixel cap (decompression bombs, see reeldex.imaging), centre-crops it
+and re-encodes it as two WebP files from the decoded pixels only, so nothing of the original (EXIF,
+GPS, ICC, XMP, comments, trailing bytes) survives. File names come from the user's uuid and a
+random token, never from the upload. Files live in <avatar dir>/<user id>/, the only directory the
+web app writes to.
 """
 
 import io
@@ -13,19 +13,18 @@ import logging
 import re
 import shutil
 import uuid
-import warnings
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image
+
+from .. import imaging
 
 logger = logging.getLogger(__name__)
 
 SIZES = (256, 64)
 MAX_BYTES = 5 * 1024 * 1024  # uploaded file
-MAX_PIXELS = 40_000_000  # decoded width * height (a 12 MP phone photo is ~12M)
-FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
 TOKEN_RE = re.compile(r"[0-9a-f]{32}")
 
 
@@ -58,44 +57,31 @@ class AvatarError(Exception):
         self.code = code
 
 
-def decode_upload(data: bytes, max_bytes: int = MAX_BYTES) -> Image.Image:
+def decode_upload(data: bytes, edge: int, max_bytes: int = MAX_BYTES,
+                  cover: bool = False) -> Image.Image:
     """Untrusted upload -> a fresh RGB/RGBA image holding only decoded pixels (orientation
-    applied, every metadata dict gone). Raises AvatarError: empty / too_large / not_image /
-    too_big_pixels. Shared with the entry photos (entry_images)."""
+    applied, every metadata dict gone), scaled by imaging.load: longest side at most `edge`, or
+    with `cover` an `edge` x `edge` centre crop. Raises AvatarError: empty / too_large /
+    not_image / too_big_pixels. Shared with the entry photos (entry_images)."""
     if not data:
         raise AvatarError("empty")
     if len(data) > max_bytes:
         raise AvatarError("too_large")
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            im = Image.open(io.BytesIO(data), formats=FORMATS)
-            w, h = im.size  # header only, nothing decoded yet
-            if w < 1 or h < 1 or w * h > MAX_PIXELS:
-                raise AvatarError("too_big_pixels")
-            im.seek(0)  # animated GIF/WebP: first frame
-            im.load()
-            im = ImageOps.exif_transpose(im)  # honour the orientation, then the tag is gone
-    except AvatarError:
-        raise
-    except (UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning):
-        raise AvatarError("not_image") from None
-    except (OSError, ValueError, SyntaxError, EOFError, MemoryError):
-        raise AvatarError("not_image") from None
-    has_alpha = im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info
-    # fresh pixel copy: drops every metadata dict of the original object
-    return im.convert("RGBA" if has_alpha else "RGB")
+        return imaging.load(data, edge, cover=cover)
+    except imaging.PictureError as e:
+        raise AvatarError(e.code) from None
 
 
 def process_avatar(data: bytes) -> dict[int, bytes]:
     """Validated upload -> {256: webp bytes, 64: webp bytes}. Raises AvatarError."""
-    px = decode_upload(data)
+    px = decode_upload(data, SIZES[0], cover=True)
     out: dict[int, bytes] = {}
-    for size in SIZES:
-        sq = ImageOps.fit(px, (size, size), Image.Resampling.LANCZOS, centering=(0.5, 0.5))
-        sq.info.clear()
+    for size in SIZES:  # largest first: each size is made from the one before
+        if px.width != size:
+            px = px.resize((size, size), Image.Resampling.LANCZOS)
         buf = io.BytesIO()
-        sq.save(buf, "WEBP", quality=85, method=4, exif=b"", icc_profile=None)
+        px.save(buf, "WEBP", quality=85, method=4, exif=b"", icc_profile=None)
         out[size] = buf.getvalue()
     return out
 

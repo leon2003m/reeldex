@@ -119,14 +119,92 @@ Compose secrets are plain bind mounts of the host file, so owner and mode on the
 container sees (hence owner 999 for the Postgres password). The LLM key sits in its own directory
 because `token-rotate` replaces the file (new inode); a single-file mount would keep the old key.
 
-Secrets that must (for now) be in `.env`: `REELDEX_DATABASE_URL` (contains the DB password) and
-`SEARXNG_SECRET`. Keep `.env` mode 600.
+| `pg_app_password` | postgres, worker, bot | 1000:999, 440 |
+| `pg_web_password` | postgres, web | 1000:999, 440 |
+| `pg_export_password` | postgres, ai-export | 1000:999, 440 |
+
+Only `SEARXNG_SECRET` must be in `.env`. Keep `.env` mode 600.
+
+## Database roles
+
+No service uses the Postgres superuser. The postgres image makes the roles at each start, before it
+accepts connections.
+
+| Role | Used by | Rights |
+|---|---|---|
+| `POSTGRES_USER` | the administrator only | superuser |
+| `reeldex_app` | worker, bot, telegram, migrations | owns the tables |
+| `reeldex_web` | web | reads and writes rows; cannot change the schema |
+| `reeldex_export` | ai-export | reads the tables of the export only |
+
+The image also installs and updates the `vector` extension.
+
+The web app does not migrate. If the schema is older than the web app, the web app logs
+`database schema is older than this code` and waits. It does not listen until the worker has applied
+the migrations. Its health check fails during that time.
+
+### Roll out on a running stack
+
+1. Make a backup:
+   `docker compose --env-file .env exec postgres sh -c 'pg_dumpall -U "$POSTGRES_USER"' > backup.sql`.
+   The file has all data and password hashes. Keep it safe.
+2. Make the three password files. Do not reuse a password.
+
+   ```
+   cd /opt/docker/reeldex/secrets          # or ${REELDEX_ROOT}/secrets
+   for r in app web export; do
+     (umask 077; openssl rand -hex 32 > pg_${r}_password)
+     sudo chown 1000:999 pg_${r}_password
+     sudo chmod 440 pg_${r}_password
+   done
+   ```
+
+3. Keep a copy of the old `compose.yaml` and `.env`.
+4. Install the new `compose.yaml`. Put the new image digests into `.env`.
+5. Keep `REELDEX_DATABASE_URL` in `.env` until the check is complete. The new `compose.yaml` does not
+   read it.
+6. Stop the services that use the database:
+   `docker compose --env-file .env --profile bot stop worker bot web ai-export`
+7. Start postgres first: `docker compose --env-file .env up -d postgres`
+8. Look at the log: `docker compose --env-file .env logs postgres`. It must show
+   `reeldex roles: reeldex_app, _web and _export are set up`.
+9. Start the services: `docker compose --env-file .env --profile bot --profile radicale up -d`
+10. Do the checks below. Then remove `REELDEX_DATABASE_URL` from `.env`.
+
+If postgres stops with `error: reeldex roles`, a password file is missing, empty or not readable.
+Correct the file and start postgres again.
+
+### Checks
+
+Set a short name for `psql` first:
+
+```
+P='docker compose --env-file .env exec postgres sh -c'
+```
+
+1. Roles. Only `POSTGRES_USER` has the attribute `Superuser`:
+   `$P 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\du"'`
+2. Owner of the tables. All tables belong to `reeldex_app`:
+   `$P 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'`
+3. A schema change as `reeldex_web` must fail with `permission denied`:
+   `$P 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SET ROLE reeldex_web; CREATE TABLE t (x int)"'`
+4. A write as `reeldex_export` must fail with `permission denied`:
+   `$P 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SET ROLE reeldex_export; DELETE FROM sources"'`
+5. Open the web app and save one link. Open one AI link.
+
+### Roll back
+
+1. Put back the old `compose.yaml` and `.env` (with `REELDEX_DATABASE_URL` and the old digests).
+2. `docker compose --env-file .env up -d`
+
+The old services log in as the superuser. The superuser can use all objects, so the change of owner
+does not stop them. The roles stay in the database and do no harm. A data restore is not necessary.
 
 ## Update
 
 Take the new digests from the CI job summary, put them into `.env` (`REELDEX_*_DIGEST`), then
-`docker compose --env-file .env up -d`. Migrations run on start of every long-running service
-(`REELDEX_AUTO_MIGRATE`, default on). Roll back by putting the old digests back (a forward migration
+`docker compose --env-file .env up -d`. Migrations run on start of the worker and the bot
+(`REELDEX_AUTO_MIGRATE`, default on). The web app waits for them. Roll back by putting the old digests back (a forward migration
 is not undone: take a `pg_dump` first). One-off CLI:
 `docker compose --env-file .env run --rm --no-deps worker status <id>`.
 
@@ -134,6 +212,8 @@ is not undone: take a `pg_dump` first). One-off CLI:
 
 CI runs Trivy on every image before its push and fails on any HIGH or CRITICAL finding; there is no
 ignore file, no `--ignore-unfixed` and no allowlist. Harbor blocks such images as well.
+The job prints the date of the Trivy database before the scans. It fails when the database is
+older than 48 hours.
 
 Scan state on 2026-11-12 (Trivy 0.76.2, HIGH+CRITICAL):
 
@@ -192,7 +272,8 @@ because the Alpine pgvector package is older. There is no gosu and no su-exec. C
   `POSTGRES_USER`, password from `POSTGRES_PASSWORD_FILE` or `POSTGRES_PASSWORD`, scram-sha-256 for
   host connections, `listen_addresses='*'`, UTF-8 / `C.UTF-8`), creates `POSTGRES_DB` and runs
   `/docker-entrypoint-initdb.d/*.sql|*.sh` through a temporary socket-only server; it refuses to
-  initialise without a password. Then it `exec`s `postgres`.
+  initialise without a password. On every start it runs `roles.sh` (see "Database roles") on a
+  second socket-only server, if a `pg_*_password` file exists. Then it `exec`s `postgres`.
 - It is musl-based. A data directory created by a Debian (glibc) Postgres, such as the dev stack's, must
   not be reused: text indexes using a non-C collation would be inconsistent. Restore from `pg_dump`.
 
@@ -250,8 +331,6 @@ present on the maintainer machine / `docker buildx imagetools inspect`).
   `${REELDEX_PUBLIC_URL}/oauth2/callback`; Traefik route to `reeldex-web-auth:4180`.
 - ASR: `REELDEX_ASR_BASE_URL` must be reachable from the `default` network (dev used the external
   network `reeldex-asr_default`; not carried over).
-- App: no `*_FILE` setting for the database URL (`src/reeldex/config.py`): the password sits in `.env`
-  in `REELDEX_DATABASE_URL`. Proposed: add `database_url_file`/`database_password_file`.
 - SearXNG has no secret file variant: `SEARXNG_SECRET` in `.env`.
 - oauth2-proxy has no shell/curl in its image: no container healthcheck for `web-auth`.
 - Healthchecks of embed and photon use `curl`; verify it exists in the CPU llama.cpp image (the

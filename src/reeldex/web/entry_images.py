@@ -31,13 +31,11 @@ TOKEN_RE = avatars.TOKEN_RE
 
 def process(data: bytes) -> tuple[dict[int, bytes], tuple[int, int]]:
     """Validated upload -> ({1600: webp, 400: webp}, (width, height) of the large one)."""
-    px = avatars.decode_upload(data, MAX_BYTES)
+    im = avatars.decode_upload(data, FULL, MAX_BYTES)
     out: dict[int, bytes] = {}
     dims = (0, 0)
-    for size in SIZES:
-        im = px.copy()
+    for size in SIZES:  # largest first: the thumbnail is made from the large one, in place
         im.thumbnail((size, size), Image.Resampling.LANCZOS)  # keeps the aspect ratio
-        im.info.clear()
         buf = io.BytesIO()
         im.save(buf, "WEBP", quality=85, method=4, exif=b"", icc_profile=None)
         out[size] = buf.getvalue()
