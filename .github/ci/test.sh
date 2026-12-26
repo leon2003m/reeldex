@@ -3,10 +3,10 @@
 # REELDEX_DATABASE_URL and REELDEX_TEST_DB come from the job.
 set -eu
 cd /work
-git config --global --add safe.directory /work
 # ffmpeg: tests/conftest.py builds a test video with it.
 apk add --no-cache --upgrade ca-certificates git ffmpeg python3 py3-pip \
   py3-onnxruntime py3-opencv py3-numpy py3-pyclipper >/dev/null
+git config --global --add safe.directory /work
 python3 -m venv --without-pip --system-site-packages /opt/venv
 pip --python /opt/venv/bin/python install -q --require-hashes --no-deps --ignore-installed \
   -r requirements-dev.txt

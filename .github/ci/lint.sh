@@ -2,9 +2,9 @@
 # Runs inside the Alpine container (see lint job). /work is the checkout.
 set -eu
 cd /work
-git config --global --add safe.directory /work
 apk add --no-cache --upgrade ca-certificates git ffmpeg python3 py3-pip uv \
   py3-onnxruntime py3-opencv py3-numpy py3-pyclipper >/dev/null
+git config --global --add safe.directory /work
 
 echo "::group::Lock files match their inputs"
 # uv keeps the locked versions, so only a changed input changes a lock.
