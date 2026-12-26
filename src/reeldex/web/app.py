@@ -35,7 +35,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from math import ceil
 from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, urlencode, urlsplit
@@ -64,6 +64,7 @@ from .. import (
     dates,
     db,
     dedupe,
+    duplicates,
     entrykinds,
     geocode,
     llm,
@@ -150,6 +151,16 @@ VOICE_ERRORS = {
     "empty": (400, N_("No recording was received.")),
     "type": (415, N_("That audio format is not supported.")),
 }  # fmt: skip
+MERGE_ERRORS = {  # refusals of merge.merge_entries: (code, message)
+    "the entries are of different types": (
+        "types", N_("Only entries of the same type can be merged.")),
+    "the notes of the entries together are too long for one note": (
+        "notes", N_("The combined notes are too long. Shorten them before merging.")),
+}
+# Missing and foreign ids get exactly the same message; never expose ownership.
+MERGE_MISSING = ("missing", N_("One or more entries were not found."))
+MERGE_FAILED = ("failed", N_("Nothing was merged. Please try again."))
+DUPLICATE_ERRORS = dict([*MERGE_ERRORS.values(), MERGE_MISSING, MERGE_FAILED])
 IMAGE_UPLOAD_PATH = re.compile(r"/entries/[0-9a-fA-F-]{36}/images")
 IMAGE_UPLOAD_BODY = entry_images.MAX_BYTES + 64 * 1024
 IMAGE_ERRORS = {
@@ -897,6 +908,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                      status: str = "", kind: str = ""):  # fmt: skip
         return render(request, "entries.html", ctx, nav="entries", selected="",
                       progress=progress.snapshot(ctx.conn, ctx.uid),
+                      duplicates=duplicates.count(ctx.conn, ctx.uid),
                       **entry_list_ctx(request, ctx, page, type, category, q, sort, status, kind))
 
     @app.get("/progress", response_class=HTMLResponse)
@@ -948,9 +960,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                       coll_error=request.query_params.get("coll", ""),
                       site=entry_site.for_entry(ctx.conn, ctx.uid, entry_id),
                       dates_error=request.query_params.get("dates", ""),
+                      twin=queries.entry_cards(
+                          ctx.conn, ctx.uid,
+                          [i for i in [duplicates.partner(ctx.conn, ctx.uid, entry_id)] if i]),
+                      similar=queries.similar_entries(ctx.conn, ctx.uid, entry_id,
+                                                      settings.similar_max_dist),
                       img_error=IMAGE_ERRORS.get(request.query_params.get("img", ""), (0, ""))[1],
                       IMAGE_MAX=entry_images.MAX_PER_ENTRY,
                       IMAGE_MAX_BYTES=entry_images.MAX_BYTES,
+                      duplicates=duplicates.count(ctx.conn, ctx.uid),
                       **entry_list_ctx(request, ctx, page, type, category, q, sort, status, kind))
 
     # ---- recipe: convert units, scale servings, translate ------------------------------------
@@ -2068,9 +2086,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"general": i18n.gettext("Not from your library"),
                 "sources": i18n.gettext("Sources")}  # fmt: skip
 
-    def answer_parts(view: dict) -> list[dict]:
+    def answer_parts(view: dict, fallback_base: str = "") -> list[dict]:
         """A resolved answer as plain parts for web/export.py (links only when they are safe)."""
-        base = settings.public_base_url.strip().rstrip("/")
+        base = (settings.public_base_url.strip() or fallback_base).rstrip("/")
         base = base if safe_url(base) else ""
         parts = []
         for p in view["parts"]:
@@ -2102,14 +2120,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Cache-Control": "private, no-store"})  # fmt: skip
 
     @app.get("/ask/{chat_id}/answers/{message_id}/answer.md")
-    def ask_answer_md(chat_id: uuid.UUID, message_id: uuid.UUID, ctx: Ctx = Depends(get_ctx)):
+    def ask_answer_md(request: Request, chat_id: uuid.UUID, message_id: uuid.UUID,
+                      ctx: Ctx = Depends(get_ctx)):  # fmt: skip
         found = ask_db.get_answer(ctx.conn, ctx.uid, chat_id, message_id)
         if not found:
             raise HTTPException(404)
         view = ask.resolve_answer(ctx.conn, ctx.uid, found["content"])
         with i18n.use_lang(ctx.lang):
-            text = export.answer_markdown(answer_parts(view), export_labels(), found["question"])
-        name = export.ascii_filename(found["question"] or found["title"], "md", "answer")
+            parts = answer_parts(view, str(request.base_url))  # the file is read outside
+            text = export.answer_markdown(parts, export_labels(), found["question"])
+        name = export.answer_filename(found["question"] or found["title"],
+                                      fmt_date(datetime.now(UTC), settings.timezone))
         return text_download(text, name, "text/markdown")
 
     def own_transcript_or_404(ctx: Ctx, source_id: uuid.UUID) -> tuple[dict, list]:
@@ -2248,6 +2269,73 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"ok": True, "removed": [str(i) for i in gone], "busy": []},
                             headers={"Cache-Control": "no-store"})  # fmt: skip
 
+    # ---- duplicate review: plain forms, each answer is a redirect back to the page ------------
+
+    def back_to_duplicates(error: str = "", forget: list | None = None) -> RedirectResponse:
+        # forget: the entries of a merge. app.js drops their saved offline copies.
+        url = present.qurl("/duplicates", error=error)
+        if forget:
+            url += "?" + urlencode([("forget", str(i)) for i in forget])
+        return RedirectResponse(url, status_code=303,
+                                headers={"Cache-Control": "no-store"})
+
+    @app.get("/duplicates", response_class=HTMLResponse)
+    def duplicates_page(request: Request, ctx: Ctx = Depends(get_ctx), error: str = "",
+                        entry: uuid.UUID | None = None, page: int = 1,
+                        forget: list[uuid.UUID] = Query([])):  # noqa: B008
+        page = min(max(page, 1), 10_000)
+        size = duplicates.PAGE_SIZE
+        ids = duplicates.open_pairs(ctx.conn, ctx.uid, size, (page - 1) * size, entry)
+        total = duplicates.count(ctx.conn, ctx.uid, entry)
+        every = list({i for pair in ids for i in pair})
+        cards = queries.entry_cards(ctx.conn, ctx.uid, every)
+        facts = duplicates.facts(ctx.conn, ctx.uid, every)
+        spans = dates.for_entries(ctx.conn, ctx.uid, every)
+        for i, e in cards.items():
+            e.update(facts.get(i, {}), dates=spans.get(i, []))
+        pairs = [{"sides": [cards[a], cards[b]],
+                  "keep": duplicates.richer(cards[a], cards[b])["id"]}
+                 # an entry merged or deleted between the queries: its pair is left out
+                 for a, b in ids if {a, b} <= cards.keys() & facts.keys()]
+        return render(request, "duplicates.html", ctx, nav="entries", pairs=pairs,
+                      total=total, entry=entry, page=page,
+                      older=page * size < total, forget=forget[:2],
+                      today=dates.today_for(settings), error=DUPLICATE_ERRORS.get(error, ""))
+
+    @app.post("/duplicates/merge")
+    async def duplicates_merge(request: Request, ctx: Ctx = Depends(get_ctx)):
+        ids = await picked_ids(request)
+        form = parse_qs((await request.body()).decode("utf-8", "replace"))
+        keep = next((i for i in ids if str(i) == form.get("keep", [""])[0]), None)
+        if len(ids) != 2 or keep is None:
+            return back_to_duplicates(MERGE_MISSING[0])
+
+        def run():
+            with write_conn(settings) as wc:
+                merge.merge_entries(wc, settings, ctx.uid, keep,
+                                    [i for i in ids if i != keep], defer_files=True)
+
+        try:
+            await run_in_threadpool(run)
+        except merge.MergeError as exc:
+            return back_to_duplicates(MERGE_ERRORS.get(str(exc), MERGE_MISSING)[0])
+        except Exception:  # noqa: BLE001
+            logger.exception("duplicate merge failed")
+            return back_to_duplicates(MERGE_FAILED[0])
+        return back_to_duplicates(forget=ids)
+
+    @app.post("/duplicates/reject")
+    async def duplicates_reject(request: Request, ctx: Ctx = Depends(get_ctx)):
+        ids = await picked_ids(request)
+
+        def run():
+            with write_conn(settings) as wc:
+                return dedupe.reject_pair(wc, ctx.uid, *ids)
+
+        if len(ids) != 2 or not await run_in_threadpool(run):
+            return back_to_duplicates(MERGE_MISSING[0])
+        return back_to_duplicates()
+
     @app.post("/entries/merge")
     async def entries_merge(request: Request, ctx: Ctx = Depends(get_ctx)):
         ids = await picked_ids(request)
@@ -2269,19 +2357,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             await run_in_threadpool(run)
         except merge.MergeError as exc:
-            # Missing and foreign ids get exactly the same message; never expose ownership.
-            message = {
-                "the entries are of different types": N_(
-                    "Only entries of the same type can be merged."
-                ),
-                "the notes of the entries together are too long for one note": N_(
-                    "The combined notes are too long. Shorten them before merging."
-                ),
-            }.get(str(exc), N_("One or more entries were not found."))
+            message = MERGE_ERRORS.get(str(exc), MERGE_MISSING)[1]
             return json_error(request, 400, message, ctx.lang)
         except Exception:  # noqa: BLE001
             logger.exception("entry merge failed")
-            return json_error(request, 500, N_("Nothing was merged. Please try again."), ctx.lang)
+            return json_error(request, 500, MERGE_FAILED[1], ctx.lang)
         return JSONResponse({"ok": True, "kept": str(keep), "removed": [str(i) for i in merged]},
                             headers={"Cache-Control": "no-store"})  # fmt: skip
 

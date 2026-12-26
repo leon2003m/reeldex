@@ -10,6 +10,7 @@ from ..db import Jsonb
 from ..kinds import is_video
 from ..llm import tls_verify
 from ..logging_setup import log
+from ..netsafe import HTTPStatusError, status_is_temporary
 from . import reddit
 from .base import PermanentError, StageContext, register
 
@@ -65,11 +66,12 @@ def transcribe(settings: Settings, audio: Path) -> tuple[str | None, list[dict],
                        files={"audio_file": (audio.name, f, "audio/wav")})
     except httpx.HTTPError as e:
         raise RuntimeError(f"ASR request failed: {e.__class__.__name__}: {e}") from e
-    if 400 <= r.status_code < 500:
+    if 400 <= r.status_code < 500 and not status_is_temporary(r.status_code):
         raise PermanentError(f"ASR service rejected the audio (HTTP {r.status_code}): "
                              f"{r.text[:200]}")  # fmt: skip
     if r.status_code != 200:
-        raise RuntimeError(f"ASR service answered HTTP {r.status_code}: {r.text[:200]}")
+        raise RuntimeError(f"ASR service answered HTTP {r.status_code}: {r.text[:200]}"
+                           ) from HTTPStatusError(r.status_code)
     try:
         data = r.json()
         if not isinstance(data, dict):

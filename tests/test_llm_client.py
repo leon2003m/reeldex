@@ -4,6 +4,7 @@ import httpx
 import pytest
 import respx
 
+from reeldex import llm
 from reeldex.config import Settings
 from reeldex.llm import chat, server_has_vision
 
@@ -56,6 +57,8 @@ def test_vision_probe_survives_html_props_and_reads_owui_meta(tmp_path):
         r.get(f"{URL}/api/models").mock(side_effect=lambda _: httpx.Response(200, json=models))
         assert server_has_vision(s) is True
         models["data"].pop()  # only a different model has vision
+        assert server_has_vision(s) is True  # the first answer is kept
+        llm._VISION_SEEN.clear()
         assert server_has_vision(s) is False
 
 
@@ -115,3 +118,24 @@ def test_stream_error_chunk_raises(tmp_path):
     body = 'data: {"choices":[{"delta":{"content":"a"}}]}\n\ndata: {"error":{"message":"x"}}\n\n'
     with pytest.raises(LLMError):
         _stream(owui(tmp_path), body)
+
+
+def test_vision_answer_kept_but_failure_not(tmp_path):
+    from reeldex.llm import LLMUnavailable
+
+    s = owui(tmp_path, llm_model="gemma")
+    models = {"data": [{"id": "gemma", "info": {"meta": {"capabilities": {"vision": True}}}}]}
+    with respx.mock(assert_all_mocked=True) as r:
+        r.get(f"{URL}/props").mock(return_value=httpx.Response(404))
+        route = r.get(f"{URL}/api/models").mock(
+            side_effect=[httpx.ReadTimeout("slow"), httpx.Response(200, json=models)])
+        with pytest.raises(LLMUnavailable):
+            server_has_vision(s)  # a timeout is not kept as "no vision"
+        assert server_has_vision(s) is True
+        assert server_has_vision(s) is True
+        assert route.call_count == 2  # the third call used the kept answer
+        key = (URL, "gemma")
+        at, has = llm._VISION_SEEN[key]
+        llm._VISION_SEEN[key] = (at - llm.VISION_CACHE_S - 1, has)  # 10 minutes later
+        route.side_effect = [httpx.Response(200, json={"data": []})]
+        assert server_has_vision(s) is False  # after 10 minutes the server is asked again

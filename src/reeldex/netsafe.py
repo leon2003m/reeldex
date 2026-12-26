@@ -53,6 +53,14 @@ class HTTPStatusError(FetchError):
         self.status, self.retry_after = status, retry_after
 
 
+TEMPORARY_STATUS = frozenset({408, 425, 429})  # and every 5xx
+
+
+def status_is_temporary(status: int) -> bool:
+    """An HTTP error status that a later try may not get again."""
+    return status >= 500 or status in TEMPORARY_STATUS
+
+
 def parse_retry_after(value: str | None) -> float | None:
     """Retry-After as seconds: a number or an HTTP date. None when absent or unreadable."""
     if not value:

@@ -223,12 +223,29 @@ async def chat_stream(settings: Settings, messages: list[dict], *, max_tokens: i
         raise LLMUnavailable(f"LLM stream failed: {e.__class__.__name__}") from e
 
 
+# The answer of the capability probe, per server and model: (time, has vision). Open WebUI asks
+# every backend for /api/models, which can take more than 10 s when one is down.
+_VISION_SEEN: dict[tuple[str, str], tuple[float, bool]] = {}
+VISION_CACHE_S = 600.0
+
+
 def server_has_vision(settings: Settings) -> bool:
-    """True if the chat server reports image input (llm_vision, else /props, then models)."""
+    """True if the chat server reports image input (llm_vision, else /props, then models).
+    An answer is kept for 10 minutes. A failed probe is not kept."""
     if settings.llm_vision is not None:
         return settings.llm_vision
+    key = (settings.llm_base_url, settings.llm_model or "")
+    seen = _VISION_SEEN.get(key)
+    if seen and time.monotonic() - seen[0] < VISION_CACHE_S:
+        return seen[1]
+    has = _probe_vision(settings)
+    _VISION_SEEN[key] = (time.monotonic(), has)
+    return has
+
+
+def _probe_vision(settings: Settings) -> bool:
     try:
-        with _client(10, settings) as c:
+        with _client(30, settings) as c:
             r = c.get(f"{settings.llm_base_url}/props", headers=_headers(settings))
             if r.status_code == 200:
                 try:

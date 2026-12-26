@@ -168,6 +168,8 @@ services:
     <<: *hardening
     image: ${REGISTRY:?}/dockerhub/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029  # Canonical Squid 6.13
     user: "13:13"
+    ulimits:
+      nofile: 4096  # squid sizes its tables by the fd limit; the Docker default (1M+) needs more than the 128m limit
     tmpfs:
       - /tmp:uid=13,gid=13
       - /run:uid=13,gid=13
@@ -341,8 +343,8 @@ services:
   # oauth2-proxy, priority above the web-auth router) is in infra's edge config.
   ai-link:
     <<: *hardening
-    # index digest, mirrored by infra via the Harbor dockerhub proxy (2026-11-15)
-    image: ${REGISTRY:?}/dockerhub/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    # index digest, via the Harbor dockerhub proxy (infra, 2026-12-24)
+    image: ${REGISTRY:?}/dockerhub/nginx/nginx-unprivileged:1.30.9-alpine@sha256:b21a4fb0c5ab736b3f6f6f268d1b99880a1e5b3d45bab58791280ec317aaa25d
     user: "1000:1000"  # reads the mode-600 secret of uid 1000; all writable paths are in /tmp
     volumes:
       - ${REELDEX_ROOT:-/opt/docker/reeldex}/data/ai-link/nginx.conf:/etc/nginx/nginx.conf:ro  # copy of deploy/ai-link/nginx.conf

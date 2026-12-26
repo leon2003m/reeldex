@@ -171,6 +171,7 @@ the migrations. Its health check fails during that time.
 9. Start the services: `docker compose --env-file .env --profile bot --profile radicale up -d`
 10. Do the checks below. Then remove `REELDEX_DATABASE_URL` from `.env`.
 
+The new `compose.yaml` mounts the three files as secrets: without them, the stack does not start.
 If postgres stops with `error: reeldex roles`, a password file is missing, empty or not readable.
 Correct the file and start postgres again.
 

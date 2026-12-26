@@ -42,7 +42,7 @@
 <div class="ask-export">
   <button type="button" class="ask-btn ask-btn-quiet" data-copy="{{ exp.md }}">{{ icon('copy') }}<span>{{ _("Copy as Markdown") }}</span></button>
   <button type="button" class="ask-btn ask-btn-quiet" data-copy="{{ exp.wa }}">{{ icon('copy') }}<span>{{ _("Copy as text") }}</span></button>
-  <a class="ask-btn ask-btn-quiet" href="/ask/{{ chat.id }}/answers/{{ v.mid }}/answer.md" download>{{ _("Download .md") }}</a>
+  <a class="ask-btn ask-btn-quiet" href="/ask/{{ chat.id }}/answers/{{ v.mid }}/answer.md" download>{{ icon('entries') }}<span>{{ _("Download .md") }}</span></a>
 </div>
 {% endif %}
 </article>

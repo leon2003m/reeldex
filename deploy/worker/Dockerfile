@@ -6,8 +6,8 @@
 # base and vendored pip packages carry HIGH/CRITICAL findings that block the registry gate.
 #   * onnxruntime and opencv have no musl wheels on PyPI and would compile for hours, so they come
 #     from Alpine packages (py3-onnxruntime, py3-opencv, py3-numpy; py3-pyclipper has no wheel either). The venv sees them
-#     (--system-site-packages) and pip does not reinstall them: the onnxruntime pin of pyproject.toml
-#     is dropped and rapidocr is installed with --no-deps; Alpine's version is used instead.
+#     (--system-site-packages). The lock file (requirements.txt) leaves them out
+#     (scripts/lock-overrides.txt), so the onnxruntime pin of pyproject.toml is not used here.
 #   * SQLite is Alpine's sqlite-libs (3.53, current), no own build.
 #   * ffmpeg/ffprobe are built from the pinned upstream source tarball in a builder stage: native
 #     codecs only (plus dav1d for AV1, linked statically), no network or TLS, no external libraries
@@ -59,21 +59,18 @@ ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONDONTWRITEBYTECODE=1
 RUN apk add --no-cache --upgrade python3 py3-pip py3-onnxruntime py3-opencv py3-numpy py3-pyclipper
 RUN python3 -m venv --without-pip --system-site-packages /opt/venv
 WORKDIR /src
-# Dependencies first (only pyproject.toml): a code change reuses this layer and the OCR models.
-# onnxruntime, opencv and pyclipper come from Alpine (see top), so rapidocr is installed with --no-deps
-# and its other dependencies are listed by hand (keep in step with rapidocr's metadata when bumping it).
-# The version pins of rapidocr and everything else still come from pyproject.toml.
-COPY pyproject.toml ./
-RUN python3 -c "import tomllib; print('\n'.join(d for d in tomllib.load(open('pyproject.toml','rb'))['project']['dependencies'] if not d.startswith(('onnxruntime', 'rapidocr'))))" > /tmp/deps.txt \
- && python3 -c "import tomllib; print('\n'.join(d for d in tomllib.load(open('pyproject.toml','rb'))['project']['dependencies'] if d.startswith('rapidocr')))" > /tmp/rapidocr.txt \
- && pip --python /opt/venv/bin/python install -r /tmp/deps.txt six Shapely PyYAML Pillow tqdm omegaconf requests colorlog \
- && pip --python /opt/venv/bin/python install --no-deps -r /tmp/rapidocr.txt \
- && rm /tmp/deps.txt /tmp/rapidocr.txt
+# Dependencies first (only the lock file): a code change reuses this layer and the OCR models.
+# requirements.txt has the exact version and hash of every PyPI package, also the indirect ones.
+# onnxruntime, opencv, numpy and pyclipper are not in it (see top), so pip installs no second copy.
+# --no-deps: the lock is complete, pip must not add packages. --ignore-installed: every locked package
+# goes into the venv, also when the build stage has a system copy that the final stage does not have.
+COPY requirements.txt ./
+RUN pip --python /opt/venv/bin/python install --require-hashes --no-deps --ignore-installed -r requirements.txt
 # RapidOCR fetches its ONNX models into site-packages on first use; do it at build time so the
 # read-only runtime filesystem works.
 RUN /opt/venv/bin/python -c "from rapidocr import RapidOCR; RapidOCR(params={'Global.log_level': 'error'})" \
  && chmod -R a+rX /opt/venv/lib/python3.14/site-packages/rapidocr
-COPY README.md ./
+COPY pyproject.toml README.md ./
 COPY src ./src
 RUN pip --python /opt/venv/bin/python install --no-deps .
 

@@ -92,7 +92,8 @@ def fail_abandoned(conn: psycopg.Connection, settings: Settings) -> list[dict]:
     caller handles the source like any other failed job. Does not commit."""
     return conn.execute(
         "UPDATE jobs SET state = 'failed', locked_at = NULL, updated_at = now(), "
-        "deferred_since = NULL, claim_token = NULL, last_error = %(err)s "
+        "deferred_since = NULL, claim_token = NULL, last_error = %(err)s, "
+        "temporary = FALSE, revive_at = NULL "
         "WHERE state = 'running' AND attempts >= max_attempts "
         "AND locked_at < now() - make_interval(secs => %(t)s) RETURNING *",
         {"t": settings.lock_timeout_s,
@@ -112,7 +113,8 @@ def complete(conn: psycopg.Connection, job: dict) -> bool:
     (nothing changed) when another worker took the job over after the lock timeout."""
     cur = conn.execute(
         "UPDATE jobs SET state = 'done', last_error = NULL, locked_at = NULL, "
-        "deferred_since = NULL, deferred_at = NULL, claim_token = NULL, updated_at = now() "
+        "deferred_since = NULL, deferred_at = NULL, claim_token = NULL, updated_at = now(), "
+        "temporary = NULL, revive_at = NULL, revivals = 0, first_failed_at = NULL "
         "WHERE id = %s AND claim_token = %s",
         (job["id"], job["claim_token"]),
     )
@@ -123,17 +125,35 @@ def backoff_seconds(attempts: int, settings: Settings) -> float:
     return min(settings.backoff_base_s * 2 ** max(attempts - 1, 0), settings.backoff_max_s)
 
 
+def revive_delay_s(job: dict, settings: Settings) -> float | None:
+    """Seconds until this job, failing now for a temporary reason, is revived. None: never.
+    The window is checked separately (fail), it counts from the first failure."""
+    gaps = settings.revive_gaps_s
+    if not gaps or settings.revive_window_s <= 0:
+        return None
+    return gaps[min(job["revivals"], len(gaps) - 1)]
+
+
 def fail(
-    conn: psycopg.Connection, job: dict, error: str, settings: Settings, permanent: bool = False
+    conn: psycopg.Connection, job: dict, error: str, settings: Settings, permanent: bool = False,
+    temporary: bool = False,
 ) -> str:
     """Record a failure. Returns the new state ('queued' for retry, 'failed' when exhausted),
-    or 'stale' when the claim is no longer current (nothing changed)."""
+    or 'stale' when the claim is no longer current (nothing changed). `temporary`
+    (failures.is_temporary): a job that ends as 'failed' is revived later (revive_failed)."""
     if permanent or job["attempts"] >= job["max_attempts"]:
+        gap = revive_delay_s(job, settings) if temporary else None
         cur = conn.execute(
-            "UPDATE jobs SET state = 'failed', last_error = %s, locked_at = NULL, "
-            "deferred_since = NULL, deferred_at = NULL, claim_token = NULL, updated_at = now() "
-            "WHERE id = %s AND claim_token = %s",
-            (error, job["id"], job["claim_token"]),
+            "UPDATE jobs SET state = 'failed', last_error = %(err)s, locked_at = NULL, "
+            "deferred_since = NULL, deferred_at = NULL, claim_token = NULL, updated_at = now(), "
+            "temporary = %(temp)s, first_failed_at = COALESCE(first_failed_at, now()), "
+            "revive_at = CASE WHEN %(revive)s AND COALESCE(first_failed_at, now()) "
+            ">= now() - make_interval(secs => %(left)s) "
+            "THEN now() + make_interval(secs => %(gap)s) END "
+            "WHERE id = %(id)s AND claim_token = %(tok)s",
+            {"err": error, "temp": temporary, "revive": gap is not None, "gap": gap or 0.0,
+             "left": settings.revive_window_s - (gap or 0.0), "id": job["id"],
+             "tok": job["claim_token"]},
         )
         return "failed" if cur.rowcount > 0 or _stale(job, "fail") else "stale"
     delay = backoff_seconds(job["attempts"], settings)
@@ -188,7 +208,8 @@ def retry_failed(conn: psycopg.Connection, source_id: uuid.UUID) -> int:
     """Manual retry: requeue failed jobs of a source with a fresh attempt budget."""
     cur = conn.execute(
         "UPDATE jobs SET state = 'queued', attempts = 0, run_after = now(), updated_at = now(), "
-        "claim_token = NULL "
+        "claim_token = NULL, temporary = NULL, revive_at = NULL, revivals = 0, "
+        "first_failed_at = NULL "
         "WHERE source_id = %s AND state = 'failed'",
         (source_id,),
     )
@@ -198,3 +219,19 @@ def retry_failed(conn: psycopg.Connection, source_id: uuid.UUID) -> int:
             (source_id,),
         )
     return cur.rowcount
+
+
+def revive_failed(conn: psycopg.Connection) -> list[dict]:
+    """Requeue the failed jobs whose revive_at has come, each with a fresh attempt budget (as
+    retry_failed does), and count the revival. Returns the revived rows. Does not commit."""
+    rows = conn.execute(
+        "UPDATE jobs SET state = 'queued', attempts = 0, run_after = now(), updated_at = now(), "
+        "claim_token = NULL, revive_at = NULL, revivals = revivals + 1 "
+        "WHERE state = 'failed' AND revive_at <= now() RETURNING *"
+    ).fetchall()
+    for job in rows:
+        conn.execute(
+            "UPDATE sources SET status = 'queued', error = NULL, updated_at = now() WHERE id = %s",
+            (job["source_id"],),
+        )
+    return rows

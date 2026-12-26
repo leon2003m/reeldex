@@ -1,0 +1,7 @@
+# These packages come from Alpine (py3-*), not from PyPI: there is no usable musl wheel.
+# The marker never matches, so the lock files leave out the package and its dependencies.
+onnxruntime ; sys_platform == "never"
+opencv-python ; sys_platform == "never"
+opencv-python-headless ; sys_platform == "never"
+numpy ; sys_platform == "never"
+pyclipper ; sys_platform == "never"

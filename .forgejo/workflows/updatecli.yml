@@ -64,7 +64,8 @@ jobs:
           INTERNAL_CA: ${{ vars.INTERNAL_CA }}
         run: |
           set -eu
-          apk add --no-cache --upgrade ca-certificates curl git >/dev/null
+          # uv and python3: the lock target runs scripts/lock.sh.
+          apk add --no-cache --upgrade ca-certificates curl git python3 uv >/dev/null
           if [ -n "$INTERNAL_CA" ]; then
             printf '%s\n' "$INTERNAL_CA" > /usr/local/share/ca-certificates/internal-ca.crt
             update-ca-certificates >/dev/null
@@ -103,6 +104,7 @@ jobs:
         run: |
           set -eu
           export FORGEJO_URL="$GITHUB_SERVER_URL"
+          export UV_PYTHON_DOWNLOADS=never
           cd src
           # Scheduled runs have no inputs: pick by weekday (1 = Monday, UTC).
           if [ "${SCOPE:-auto}" = "auto" ]; then

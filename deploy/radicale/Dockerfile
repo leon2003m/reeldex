@@ -11,8 +11,10 @@ FROM ${ALPINE_PYTHON_IMAGE} AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONDONTWRITEBYTECODE=1
 RUN apk add --no-cache --upgrade python3 py3-pip
 RUN python3 -m venv --without-pip /opt/venv
-# bcrypt: the htpasswd logins are bcrypt hashes; Radicale needs the module to check them.
-RUN pip --python /opt/venv/bin/python install "radicale==3.9.0" "bcrypt==5.0.0"
+# requirements.txt has the exact version and hash of every package (scripts/lock.sh writes it from
+# requirements.in in the same folder).
+COPY deploy/radicale/requirements.txt /tmp/requirements.txt
+RUN pip --python /opt/venv/bin/python install --require-hashes --no-deps -r /tmp/requirements.txt
 
 FROM ${ALPINE_PYTHON_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/opt/venv/bin:$PATH

@@ -1,0 +1,4 @@
+# The Radicale image. After a change run: scripts/lock.sh
+# bcrypt: the htpasswd logins are bcrypt hashes; Radicale needs the module to check them.
+radicale==3.9.0
+bcrypt

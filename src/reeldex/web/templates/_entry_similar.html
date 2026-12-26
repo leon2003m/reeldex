@@ -1,0 +1,3 @@
+{% from "macros.html" import entry_row %}
+{% if similar %}<h2 class="label">{{ _("Similar entries") }}</h2>
+<div class="coll-list">{% for s in similar %}{{ entry_row(s) }}{% endfor %}</div>{% endif %}

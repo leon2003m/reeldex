@@ -75,6 +75,18 @@ def test_ascii_filename(title, expected):
     assert export.ascii_filename(title, "md") == expected
 
 
+@pytest.mark.parametrize("question,stem", [
+    ("Ramen Köln?", "reeldex-ask-ramen-koeln-"),
+    ("Straße & Café", "reeldex-ask-strasse-cafe-"),
+    ('../x"\r\n', "reeldex-ask-x-"),
+    ("日本語", "reeldex-ask-"),
+    (None, "reeldex-ask-"),
+    ("a" * 200, "reeldex-ask-" + "a" * 60 + "-"),
+])
+def test_answer_filename(question, stem):
+    assert export.answer_filename(question, "2026-12-25") == stem + "2026-12-25.md"
+
+
 def test_srt_time_format():
     assert export.srt_time(0) == "00:00:00,000"
     assert export.srt_time(12.3456) == "00:00:12,346"

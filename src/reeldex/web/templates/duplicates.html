@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, entry_row %}
+{% block title %}{{ _("Possible duplicates") }} - reeldex{% endblock %}
+{% block view %}collections{% endblock %}
+{% block reading %}
+<section class="coll-page"{% if forget %} data-forget="{{ forget | join(' ') }}"{% endif %}>
+  <a class="back" href="/entries">{{ icon('back') }}{{ _("Entries") }}</a>
+  <h1>{{ _("Possible duplicates") }}</h1>
+  <p class="muted">{{ ngettext('%(n)s pair', '%(n)s pairs', total) }}</p>
+  {% if entry %}<p><a href="/duplicates">{{ _("All possible duplicates") }}</a></p>{% endif %}
+  {% if error %}<p class="coll-error" role="alert">{{ _(error) }}</p>{% endif %}
+  {% for pair in pairs %}
+  <form class="ev dup" method="post" action="/duplicates/merge">
+    <div class="dup-sides">
+      {% for e in pair.sides %}
+      <div>
+        <input type="hidden" name="id" value="{{ e.id }}">
+        <div class="coll-list">{{ entry_row(e) }}</div>
+        <p class="provenance">{{ e | type_line }} &middot; {{ ngettext('%(n)s video', '%(n)s videos', e.videos) }} &middot; {{ ngettext('%(n)s quote', '%(n)s quotes', e.evidence) }}{% if e.photos %} &middot; {{ ngettext('%(n)s own photo', '%(n)s own photos', e.photos) }}{% endif %}{% if e.notes %} &middot; {{ _("My note") }}{% endif %}
+          {% if e.geo_label %}<br>{{ e.geo_label }}{% endif %}
+          {% for d in e.dates %}<br>{{ d | span_text(today) }}{% endfor %}</p>
+        <label class="dup-keep"><input type="radio" name="keep" value="{{ e.id }}"{% if e.id == pair.keep %} checked{% endif %}> {{ _("Keep this one") }}</label>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn primary">{{ icon('check') }}{{ _("Same: merge") }}</button>
+      <button type="submit" class="btn" formaction="/duplicates/reject">{{ _("Not the same") }}</button>
+    </div>
+  </form>
+  {% else %}<p class="muted">{{ _("No possible duplicates.") }}</p>{% endfor %}
+  {% if page > 1 or older %}
+  <p class="actions">
+    {% if page > 1 %}<a class="btn" href="{{ qurl('/duplicates', entry=entry, page=page - 1) }}">{{ _("Newer") }}</a>{% endif %}
+    {% if older %}<a class="btn" href="{{ qurl('/duplicates', entry=entry, page=page + 1) }}">{{ _("Older") }}</a>{% endif %}
+  </p>
+  {% endif %}
+</section>
+{% endblock %}

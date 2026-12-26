@@ -307,6 +307,7 @@ class Settings(BaseSettings):
     # automatic duplicate merge (dedupe.py): after a video's geocoding and as a background tick
     dedupe_after_geocode: bool = True
     dedupe_enabled: bool = True  # the background tick (existing entries); False: only after videos
+    # (the tick also finds the pairs of the /duplicates page)
     dedupe_llm: bool = True  # ask the model about borderline pairs; off: only clear cases merge
     dedupe_radius_m: float = 150.0  # exact-level positions closer than this are candidates
     dedupe_interval_s: float = 900.0  # idle poll (nothing merged or asked; x5 after an error)
@@ -314,6 +315,13 @@ class Settings(BaseSettings):
     dedupe_stage_llm: int = 1  # model questions per video (after its geocoding)
     dedupe_max_merges: int = 10  # merges per tick
     dedupe_retry_after_s: float = 7 * 86400.0  # an undecided pair is asked again after this
+
+    # "Similar entries" on the entry page and the duplicate review page. Cosine distance of the
+    # entry embeddings (0 = same text). bge-m3: related topics lie at about 0.25-0.4, the same
+    # thing in other words below 0.1. Lower = stricter.
+    similar_max_dist: float = 0.35
+    duplicate_max_dist: float = 0.08  # closer than this: asked on /duplicates
+    duplicate_scan_batch: int = 100  # entries compared per pass of the duplicate scan tick
 
     # web UI (`reeldex web`; read-only, behind oauth2-proxy; binds 127.0.0.1 unless --host)
     web_port: int = 18170
@@ -360,6 +368,13 @@ class Settings(BaseSettings):
     # A job waits for an unavailable model server (outage, 5xx, model not found) at most this
     # long in total, then fails with an error naming the outage so the owner is told (<= 0: never).
     llm_defer_max_s: float = 86400.0
+    # A job that failed for a temporary reason (network, TLS, timeout, 5xx, 429, model server
+    # gone) is queued again later with fresh attempts. The gaps between these revivals grow;
+    # the last one repeats. No revival starts later than revive_window_s after the first
+    # failure (<= 0: never revive).
+    revive_gaps_s: list[float] = [3600.0, 14400.0, 43200.0, 86400.0]
+    revive_window_s: float = 7 * 86400.0
+    revive_interval_s: float = 60.0  # how often an idle worker looks for jobs that are due
     lock_timeout_s: float = 3600.0  # running job older than this is considered abandoned
     worker_poll_s: float = 2.0
     # Most jobs of one user that run at once (several workers); <= 0: no cap. Beyond that, other

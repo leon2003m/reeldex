@@ -37,6 +37,7 @@
   <div class="main">
     <p class="type-line"><i class="dot t-{{ e.type }}" aria-hidden="true"></i>{{ e | type_line }}</p>
     <h1 class="title clamp">{{ rv.v.title if rv and rv.translated and rv.v.title else title }}</h1>
+    {% include "_entry_twin.html" %}
     {% if e.type == 'place' %}
     {% set addr = p.address or p.city %}
     {% if addr %}<p class="address">{{ p.address ~ (', ' ~ p.city if p.address and p.city and p.city not in p.address else '') if p.address else p.city }}</p>{% endif %}
@@ -86,12 +87,14 @@
       {{ evidence_items(g) }}
     </div>
     {% endfor %}{% endif %}
+    {% include "_entry_similar.html" %}
   </div>
 </article>
 {% else %}
 <article class="detail text-detail" data-type="{{ e.type }}">
   <p class="type-line"><i class="dot t-{{ e.type }}" aria-hidden="true"></i>{{ e | type_line }}</p>
   <h1 class="title clamp">{{ title }}</h1>
+  {% include "_entry_twin.html" %}
   <div class="actions">{% if refs %}{{ copy_button(claude_text(refs)) }}{{ ai_link_button(refs) }}{% endif %}<a class="btn" href="/entries/{{ e.id }}/card">{{ _("Share card") }}</a></div>
   {% include "_entry_collections.html" %}
   {% if photo %}<a class="hero-link text-hero" data-gallery="hero" href="{{ photo }}" target="_blank" rel="noopener"><img class="hero" src="{{ photo }}" alt="{{ _('Photo for %(title)s', title=title) }}"></a>
@@ -116,6 +119,7 @@
     {{ evidence_items(g) }}
   </div>
   {% else %}<p class="faint">{{ _("No evidence recorded.") }}</p>{% endfor %}
+  {% include "_entry_similar.html" %}
 </article>
 {% endif %}
 {% endblock %}

@@ -38,6 +38,7 @@ from ..netsafe import (
     TemporaryDNSError,
     WrongTypeError,
     fetch,
+    status_is_temporary,
 )
 from ..poi import clean_poi
 from .base import PermanentError, StageContext
@@ -51,7 +52,6 @@ BROWSER_UA = (
     "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/124.0 Mobile Safari/537.36"
 )
-TRANSIENT_STATUS = {408, 425, 429}
 MAX_SEGMENTS = 400
 
 
@@ -72,7 +72,7 @@ def get(ctx: StageContext, url: str, *, accept=TEXT_TYPES, max_bytes: int | None
         return fetch(url, max_bytes=max_bytes or s.page_max_bytes, timeout=s.page_timeout_s,
                      max_redirects=s.links_max_redirects, accept_types=accept, **kw)  # fmt: skip
     except HTTPStatusError as e:
-        if e.status in TRANSIENT_STATUS or e.status >= 500:
+        if status_is_temporary(e.status):
             raise RuntimeError(f"{host} answered HTTP {e.status}") from e
         raise Unreadable(f"{host} answered HTTP {e.status}") from e
     except (TemporaryDNSError, DeadlineError) as e:

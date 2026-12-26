@@ -9,6 +9,9 @@ Rules for stage authors:
 - Write DB rows through `ctx.conn` (one transaction, committed together with job completion).
 - Raise `PermanentError` for failures that retry cannot fix (bad cookies, unsupported input);
   any other exception is retried with exponential backoff until `max_attempts`.
+- A job that fails for good on a temporary cause is revived later (`failures.is_temporary`). That
+  reads exception types along `__cause__`, so keep the cause: `raise ... from e`. Where there is
+  no exception (an error status in a response), raise from `netsafe.HTTPStatusError(status)`.
 - Error messages are shown to the user via `reeldex status`: keep them clear, never include
   secrets or cookie contents.
 - Treat all downloaded content (titles, captions, subtitles) as untrusted data: no shell

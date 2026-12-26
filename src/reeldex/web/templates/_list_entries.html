@@ -1,8 +1,9 @@
-{% from "macros.html" import list_head, entry_select_bar with context %}
+{% from "macros.html" import icon, list_head, entry_select_bar with context %}
 {% set heading = (type | type_label(true)) if type else _('Entries') %}
 <section class="list" aria-label="{{ heading }}" data-select-max="100" data-select-kind="entries" data-merge-url="/entries/merge" data-delete-url="/entries/delete" data-reindex-url="/entries/reindex" data-after-url="/entries">
   {{ list_head(heading, total, qurl('/entries', type=type, category=category, kind=kind, status=estatus), sort, 'p' if selected else 'h1', select=true) }}
   {% include "_progress.html" %}
+  {% if duplicates %}<a class="dup-card" href="/duplicates">{{ ngettext('Check %(n)s possible duplicate', 'Check %(n)s possible duplicates', duplicates) }}{{ icon('chevron') }}</a>{% endif %}
   {% set placeholder = _('Filter by name, kind or street') %}{% set action = '/entries' %}{% set fragment = '/entries/fragment' %}
   {% set hidden = {'type': type, 'category': category, 'kind': kind, 'sort': sort, 'status': estatus} %}
   {% include "_filter.html" %}

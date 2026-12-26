@@ -50,3 +50,22 @@ targets:
         - pyproject.toml
       matchpattern: 'yt-dlp==[0-9][0-9A-Za-z.]*'
       replacepattern: 'yt-dlp=={{ source "yt-dlp" }}'
+  lock:
+    name: 'Python lock files'
+    kind: shell
+    disablesourceinput: true
+    dependson: ['yt-dlp']
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      # Writes the lock files from the new pins. Needs uv and python3 in the job.
+      command: sh -c 'test "$DRY_RUN" = true || scripts/lock.sh'
+      changedif:
+        kind: file/checksum
+        spec:
+          files:
+            - requirements.txt
+            - requirements-dev.txt
+            - deploy/web/requirements.txt
+            - deploy/radicale/requirements.txt

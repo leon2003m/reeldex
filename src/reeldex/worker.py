@@ -12,6 +12,7 @@ from . import (
     calfeed,
     datecheck,
     dedupe,
+    duplicates,
     eventtype,
     geocode,
     homepage,
@@ -21,6 +22,7 @@ from . import (
 )
 from .config import Settings
 from .db import connect, new_id
+from .failures import is_temporary
 from .llm import LLMUnavailable
 from .logging_setup import log
 from .outbox import enqueue_notification
@@ -64,6 +66,7 @@ def _source_failed(conn: psycopg.Connection, settings: Settings, job: dict, err:
     if mode == "keep":
         conn.execute(
             "UPDATE jobs SET state = 'done', last_error = NULL, locked_at = NULL, "
+            "temporary = NULL, revive_at = NULL, revivals = 0, first_failed_at = NULL, "
             "updated_at = now() WHERE id = %s", (job["id"],))
         for stage in STAGE_ORDER:
             if stage in REGISTRY:
@@ -82,8 +85,9 @@ def _source_failed(conn: psycopg.Connection, settings: Settings, job: dict, err:
         (f"{job['stage']}: {err}", job["source_id"]),
     )
     # permanent failure: tell the user (same transaction as the status change), unless this is a
-    # `reeldex reprocess` or re-index run (nobody asked; it shows in `reeldex status`)
-    if not (mode or (src and (src["meta"] or {}).get("reprocess"))):
+    # `reeldex reprocess` or re-index run (nobody asked; it shows in `reeldex status`). A revived
+    # job that fails again is silent too: the owner was told the first time.
+    if not (mode or job["revivals"] or (src and (src["meta"] or {}).get("reprocess"))):
         enqueue_notification(conn, job["user_id"], job["source_id"], "failed")
 
 
@@ -166,11 +170,12 @@ def process_one(conn: psycopg.Connection, settings: Settings) -> dict | None:
                 error=err, **ctx_log)
             return job
         permanent = isinstance(e, PermanentError)
+        temporary = is_temporary(e)  # an LLM outage that lasted too long stays temporary
         if isinstance(e, LLMUnavailable):  # waited too long: end it through the normal failure
             err = (f"LLM outage: the model server was unavailable for over "
                    f"{settings.llm_defer_max_s / 3600:.0f} h ({err})")[:2000]
             permanent = True
-        state = queue.fail(conn, job, err, settings, permanent=permanent)
+        state = queue.fail(conn, job, err, settings, permanent=permanent, temporary=temporary)
         if state == "stale":
             conn.rollback()
             job["outcome"] = state
@@ -309,6 +314,27 @@ def dedupe_tick(conn: psycopg.Connection, settings: Settings) -> dict | None:
     return res
 
 
+def duplicate_scan_tick(conn: psycopg.Connection, settings: Settings) -> int | None:
+    """Compare new and changed entries for the duplicate review page (duplicates.py). A tick of
+    its own: an unreachable model slows the dedupe tick down, not this one. Only called while no
+    job is claimable; never raises. Returns the entries compared, None after an error."""
+    try:
+        conn.commit()
+        return duplicates.scan(conn, settings, stop=lambda: _job_waiting(conn))
+    except Exception as e:  # noqa: BLE001 - a duplicate check must never take the worker down
+        with contextlib.suppress(Exception):
+            conn.rollback()
+        log(logger, logging.WARNING, "duplicate scan failed",
+            error=f"{type(e).__name__}: {e}"[:300])
+        return None
+
+
+def _scan_outcome(done: int | None) -> str:
+    if done is None:
+        return STUCK
+    return BUSY if done else IDLE
+
+
 def website_tick(conn: psycopg.Connection, settings: Settings) -> dict | None:
     """Find the homepage and menu of places that have none yet and re-compare old menus
     (homepage.py). Only called while no job is claimable; never raises. Returns the counts,
@@ -370,6 +396,24 @@ def _retention_outcome(res: dict | None) -> str:
     return BUSY if res["deleted"] or res["missing"] else IDLE
 
 
+def revive_tick(conn: psycopg.Connection) -> int | None:
+    """Queue failed jobs with a temporary cause again once their gap has passed. Only called
+    while no job is claimable; never raises. Returns the jobs revived, None after an error."""
+    try:
+        conn.commit()
+        rows = queue.revive_failed(conn)
+        conn.commit()
+    except Exception as e:  # noqa: BLE001 - a revival must never take the worker down
+        with contextlib.suppress(Exception):
+            conn.rollback()
+        log(logger, logging.WARNING, "job revival failed", error=f"{type(e).__name__}: {e}"[:300])
+        return None
+    for job in rows:
+        log(logger, logging.INFO, "job revived", job=str(job["id"]), stage=job["stage"],
+            revival=job["revivals"], error=(job["last_error"] or "")[:200])
+    return len(rows)
+
+
 # What a background pass found, which decides when it runs again:
 BUSY = "busy"    # it handled items: run again at once (there may be more)
 IDLE = "idle"    # nothing to do: look again after the normal interval
@@ -412,7 +456,8 @@ def _types_outcome(res: dict | None) -> str:
 def _dedupe_outcome(res: dict | None) -> str:
     if res is None or res["deferred"]:
         return STUCK
-    return BUSY if (res["merged"] or res["different"] or res["undecided"]) else IDLE
+    busy = res["merged"] or res["different"] or res["undecided"]
+    return BUSY if busy else IDLE
 
 
 def _website_outcome(res: dict | None) -> str:
@@ -439,7 +484,7 @@ def run_worker(settings: Settings, once: bool = False) -> int:
     signal.signal(signal.SIGTERM, _stop)
     processed = 0
     now = time.monotonic()
-    next_calendar = now
+    next_calendar = next_revival = now
     # (enabled, interval, run, outcome); each is first due one interval after start
     ticks = [
         ("photo sweep", lambda: bool(settings.auto_photo and settings.auto_photo_sweep),
@@ -458,6 +503,8 @@ def run_worker(settings: Settings, once: bool = False) -> int:
          _types_outcome),
         ("dedupe", lambda: bool(settings.dedupe_enabled),
          settings.dedupe_interval_s, lambda: dedupe_tick(conn, settings), _dedupe_outcome),
+        ("duplicate scan", lambda: bool(settings.dedupe_enabled),
+         settings.dedupe_interval_s, lambda: duplicate_scan_tick(conn, settings), _scan_outcome),
         ("website", lambda: bool(settings.homepage and settings.homepage_sweep),
          settings.homepage_sweep_interval_s, lambda: website_tick(conn, settings),
          _website_outcome),
@@ -490,6 +537,12 @@ def run_worker(settings: Settings, once: bool = False) -> int:
                 continue
             if once:
                 break  # jobs delayed by backoff stay queued for the next run
+            # On its own timer, not one of the ticks below: it is one cheap statement, and a
+            # queued job that cannot be claimed must not make it run again and again.
+            if settings.revive_window_s > 0 and time.monotonic() >= next_revival:
+                next_revival = time.monotonic() + settings.revive_interval_s
+                if revive_tick(conn):
+                    continue  # claim the revived jobs first
             ran = False
             for k in range(len(ticks)):
                 i = (rotate + k) % len(ticks)

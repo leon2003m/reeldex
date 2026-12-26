@@ -1,0 +1,1 @@
+{% for t in (twin | default({})).values() %}<p class="provenance"><a href="/duplicates?entry={{ e.id }}">{{ _("Possible duplicate of %(title)s", title=t | entry_title) }}</a></p>{% endfor %}

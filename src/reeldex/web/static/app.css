@@ -1052,6 +1052,15 @@ body.viewer-open { position: fixed; width: 100%; overflow: hidden; }
 .coll-edit summary { cursor: pointer; color: var(--muted); }
 .coll-error { color: var(--danger, #b3261e); margin: 8px 0; }
 .coll-list { margin: 16px -8px 0; }
+.dup-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.dup-keep { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.dup-card { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 2px 16px 10px; padding: 10px 12px; border-radius: 12px; background: var(--fill-subtle); font-size: var(--fs-13); font-weight: 500; color: var(--ink); }
+.dup-card .i { margin-left: auto; }
+.dup-card:active { opacity: .6; }
+.dup-sides > div { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px; }
+.dup-sides > div:has(input:checked) { border-color: var(--ink); }
+.dup .coll-list { margin: 0 -20px; }
+.dup .actions { margin: 8px 0 0; }
 .entry-colls { margin: 12px 0; }
 .entry-colls summary { cursor: pointer; }
 .entry-colls ul { list-style: none; margin: 8px 0; padding: 0; }

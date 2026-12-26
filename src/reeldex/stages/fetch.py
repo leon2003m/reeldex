@@ -15,6 +15,7 @@ from .. import ytdlp_hook
 from ..config import Settings
 from ..kinds import VIDEO, source_kind
 from ..logging_setup import log
+from ..netsafe import HTTPStatusError
 from ..poi import clean_poi
 from ..sponsorblock import chapter_segments, lookup_segments, merge_segments
 from . import nonvideo, reddit
@@ -34,6 +35,7 @@ NO_VIDEO_HINTS = re.compile(
     re.I,
 )
 RATE_LIMIT_HINTS = re.compile(r"rate.?limit|too many requests|HTTP Error 429", re.I)
+LOGIN_HINTS = re.compile(r"log.?in|sign.?in|cookies", re.I)
 VIDEO_EXTS = {".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi", ".flv"}
 AUDIO_EXTS = {".mp3", ".m4a", ".ogg", ".opus", ".oga", ".wav", ".flac", ".aac"}
 MEDIA_EXTS = VIDEO_EXTS | AUDIO_EXTS
@@ -506,7 +508,10 @@ def _download(ctx: StageContext, outdir: Path, url: str | None = None) -> tuple[
         except Exception as e:
             msg = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).strip()
             if RATE_LIMIT_HINTS.search(msg):
-                raise RuntimeError(f"{platform} is rate-limiting us: {msg[:300]}") from e
+                # Instagram says "rate-limit" for posts that need a login too: not surely
+                # temporary then, so not revived later (the normal retries still run).
+                cause = e if LOGIN_HINTS.search(msg) else HTTPStatusError(429)
+                raise RuntimeError(f"{platform} is rate-limiting us: {msg[:300]}") from cause
             if platform != "youtube" and NO_VIDEO_HINTS.search(msg) and not AUTH_HINTS.search(msg):
                 raise NotAVideo("gone", msg) from e
             if AUTH_HINTS.search(msg):

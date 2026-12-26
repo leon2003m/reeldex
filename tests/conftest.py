@@ -102,6 +102,15 @@ def fresh_search_limits():
 
 
 @pytest.fixture(autouse=True)
+def fresh_vision_probe():
+    from reeldex import llm
+
+    llm._VISION_SEEN.clear()  # each test asks its fake server again
+    yield
+    llm._VISION_SEEN.clear()
+
+
+@pytest.fixture(autouse=True)
 def fake_services():
     with respx.mock(assert_all_mocked=True, assert_all_called=False) as router:
         yield FakeServices(router)
@@ -318,6 +327,7 @@ def seed_account(conn, name: str, settings=None) -> dict:
         payload=Jsonb({}))  # fmt: skip
     ea, eb = sorted([eid, eid2], key=str)
     ins("entry_pair_checks", user_id=uid, entry_a=ea, entry_b=eb, decision="different")
+    ins("duplicate_candidates", user_id=uid, entry_a=ea, entry_b=eb)
     ins("auto_merges", id=db.new_id(), user_id=uid, kept_id=eid, kept_name="k", merged_id=eid2,
         merged_name="m", decided_by="rule")  # fmt: skip
     conn.commit()

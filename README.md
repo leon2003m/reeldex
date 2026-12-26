@@ -30,6 +30,9 @@ transcript or embedding leaves infrastructure you control.
   instance, automatic pictures for places (Wikimedia/OpenStreetMap), restaurant homepage and menu lookup.
 - **Web app**: sources, entries, full-text and semantic search with filters, a dates view, a map with a local
   PMTiles basemap, light/dark theme, English and German UI, offline page, installable as a PWA.
+- **Similar entries**: the entry page lists up to five of your entries that are close in meaning.
+- **Duplicate review**: likely duplicates of one type side by side; merge with one click, or say "not the same"
+  and the pair stays away. Clear duplicate places still merge automatically.
 - **Ask**: a chat over your library. It cites entries and videos, separates library facts from the model's
   general knowledge, and lists matching entries the answer did not cite.
 - **Calendar out**: dated entries as a read-only CalDAV calendar (Radicale).
@@ -63,7 +66,19 @@ key; evidence is appended per source) → `geocode` → `autophoto` → `website
 notes) → `memory` (optional pointer sink) → `notify` (bot reply).
 
 Failed stages retry; permanent errors are shown in the app and can be retried or re-run from a given
-stage. `DESIGN.md` has the full design and `docs/` has proposals for upcoming work. `docs/release-notes-0.2.3.md` lists what changed in this release; `docs/release-notes-0.2.0.md` lists the features of 0.2.
+stage.
+
+A job that used up its retries on a temporary problem starts again by itself: a connection, TLS or DNS
+error, a timeout, HTTP 5xx or 429, or a model server that was gone for too long. An idle worker queues
+it with fresh attempts after 1 hour, then 4 hours, 12 hours and then once a day. It gives up about
+7 days after the first failure, and the source stays failed. The bot reports the failure only once.
+Permanent errors (login needed, unsupported link, removed video) and unknown errors are never revived.
+`reeldex retry` starts the count again. Settings: `REELDEX_REVIVE_GAPS_S` (default
+`[3600,14400,43200,86400]`, the last gap repeats), `REELDEX_REVIVE_WINDOW_S` (default 604800; `0` turns
+revival off) and `REELDEX_REVIVE_INTERVAL_S` (default 60). Jobs that failed before this existed are not
+revived.
+
+`DESIGN.md` has the full design and `docs/` has proposals for upcoming work. `docs/release-notes-0.2.4.md` lists what changed in this release; `docs/release-notes-0.2.0.md` lists the features of 0.2.
 
 ## Requirements
 
@@ -285,6 +300,22 @@ REELDEX_TEST_DB=sqlite .venv/bin/pytest              # portable tests on SQLite;
 
 Tests marked `portable` run on both Postgres and SQLite; `pg_only` needs Postgres.
 Other CLI commands: `geocode`, `autophoto`, `vault-prune`, `memory-sync` (backfills), `web`, `bot`, `telegram`.
+
+**Python dependencies.** `pyproject.toml` (and `deploy/*/requirements.in`) say what reeldex needs. The
+`requirements.txt` files have the exact version and hash of every PyPI package, also the indirect ones.
+The images and CI install from them:
+
+| File | Used by |
+|---|---|
+| `requirements.txt` | worker image |
+| `requirements-dev.txt` | CI (the runtime packages plus pytest, ruff and respx) |
+| `deploy/web/requirements.txt` | web image |
+| `deploy/radicale/requirements.txt` | Radicale image |
+
+onnxruntime, OpenCV, numpy and pyclipper come from Alpine packages and are not in these files. After you
+change a dependency, run `scripts/lock.sh` (needs uv or Docker) and commit the changed files. CI fails if
+you do not. The script keeps the locked versions. `scripts/lock.sh --upgrade` moves the indirect packages
+to their newest releases. The ASR service has its own `services/asr/requirements.txt`.
 
 **Knowledge stages.** The chat/vision LLM is `REELDEX_LLM_BASE_URL` (requests are sequential and
 time-limited). Embeddings come from the `embed` service in `deploy/dev/compose.yaml` (bge-m3 on CPU, port

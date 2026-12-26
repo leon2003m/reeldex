@@ -1155,6 +1155,11 @@
 
   whenIdle(2500, warmCalendar);
 
+  // a merge by a plain form (/duplicates) names the entries: drop their saved offline copies
+  var gone = document.querySelector("[data-forget]");
+  if (gone && navigator.serviceWorker && navigator.serviceWorker.controller)
+    navigator.serviceWorker.controller.postMessage({ forget: gone.getAttribute("data-forget").split(" ") });
+
   // ---- installable app: register the worker (the site works the same if this fails) -----
   if ("serviceWorker" in navigator) {
     var register = function () { navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {}); };

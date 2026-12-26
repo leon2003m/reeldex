@@ -49,7 +49,8 @@ def test_answer_download_is_markdown_attachment(client, answer):
     r = client.get(f"/ask/{chat}/answers/{mid}/answer.md", headers=LEON)
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/markdown")
-    assert r.headers["content-disposition"] == 'attachment; filename="Where-is-the-best-kebab.md"'
+    assert re.fullmatch(r'attachment; filename="reeldex-ask-where-is-the-best-kebab-'
+                        r'\d{4}-\d\d-\d\d\.md"', r.headers["content-disposition"])  # fmt: skip
     body = r.text
     assert body.startswith("# Where is the best kebab?\n")
     assert "Go to **Kebab Palace** [E1]." in body
@@ -57,6 +58,14 @@ def test_answer_download_is_markdown_attachment(client, answer):
     assert "&lt;" not in body  # plain text, not HTML-escaped
     assert "(0:12)](https://www.youtube.com/watch?v=x&t=12s)" in body
     assert "_Not from your library_" in body
+
+
+def test_answer_download_links_are_absolute_without_public_url(settings, answer):
+    s = settings.model_copy(update={"web_semantic_search": False, "public_base_url": ""})
+    chat, mid = answer
+    r = TestClient(create_app(s)).get(f"/ask/{chat}/answers/{mid}/answer.md", headers=LEON)
+    assert "1. [Kebab Palace](http://testserver/entries/" in r.text
+    assert "](/" not in r.text
 
 
 def test_answer_download_is_user_scoped(client, answer):
@@ -71,7 +80,7 @@ def test_answer_download_is_user_scoped(client, answer):
 def test_ask_page_offers_the_three_exports(client, answer):
     chat, mid = answer
     page = client.get(f"/ask/{chat}", headers=LEON).text
-    assert f'href="/ask/{chat}/answers/{mid}/answer.md" download' in page
+    assert f'href="/ask/{chat}/answers/{mid}/answer.md" download><i class="i i-entries"' in page
     assert "Copy as Markdown" in page and "Copy as text" in page
     copies = [htmllib.unescape(c) for c in re.findall(r'data-copy="([^"]*)"', page)]
     wa = next(c for c in copies if "\n*Sources*\n" in c)

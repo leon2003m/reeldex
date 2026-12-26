@@ -526,6 +526,13 @@ def run_user(conn: psycopg.Connection, settings: Settings, user_id: uuid.UUID, *
                 _record(conn, user_id, a["id"], b["id"], "undecided", f"merge refused: {e}", sig)
                 stats["refused"] += 1
                 continue
+            # the merge moved "not the same" decisions to the kept entry: this round needs them
+            for r in conn.execute(
+                "SELECT entry_a, entry_b, decision FROM entry_pair_checks "
+                "WHERE decision = 'rejected' AND (entry_a = %s OR entry_b = %s)",
+                (kept["id"], kept["id"]),
+            ):
+                checks[(r["entry_a"], r["entry_b"])] = r
             merges_left -= 1
             stats["merged"] += 1
             gone.add(drop["id"])

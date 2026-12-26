@@ -495,6 +495,12 @@ DE: dict[str, str] = {
     "Past": "Vorbei",
     # manual merge
     "Merge": "Zusammenführen",
+    "Possible duplicates": "Mögliche Duplikate",
+    "All possible duplicates": "Alle möglichen Duplikate",
+    "Possible duplicate of %(title)s": "Möglicherweise doppelt: %(title)s",
+    "Same: merge": "Gleich: zusammenführen",
+    "Not the same": "Nicht gleich",
+    "No possible duplicates.": "Keine möglichen Duplikate.",
     "Keep this one": "Diesen Eintrag behalten",
     "Merge selected entries?": "Ausgewählte Einträge zusammenführen?",
     "Notes, photos, dates and evidence move to the kept entry. The other names become aliases.": "Notizen, Fotos, Termine und Belege werden zum behaltenen Eintrag verschoben. Die anderen Namen werden zu Aliasnamen.",
@@ -527,6 +533,11 @@ DE: dict[str, str] = {
 
 # singular -> (one, other); templates call ngettext(singular, plural, n)
 DE_PLURAL: dict[str, tuple[str, str]] = {
+    "%(n)s pair": ("%(n)s Paar", "%(n)s Paare"),
+    "Check %(n)s possible duplicate": ("%(n)s mögliches Duplikat prüfen", "%(n)s mögliche Duplikate prüfen"),
+    "%(n)s video": ("%(n)s Video", "%(n)s Videos"),
+    "%(n)s quote": ("%(n)s Zitat", "%(n)s Zitate"),
+    "%(n)s own photo": ("%(n)s eigenes Foto", "%(n)s eigene Fotos"),
     "%(n)s already running": ("%(n)s läuft schon", "%(n)s laufen schon"),
     "Serves %(n)s": ("Für %(n)s Person", "Für %(n)s Personen"),
     "%(n)s place": ("%(n)s Ort", "%(n)s Orte"),

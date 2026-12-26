@@ -29,6 +29,16 @@ def ascii_filename(title, ext: str, default: str = "export", limit: int = 60) ->
     return f"{stem}.{ext.lstrip('.')}"
 
 
+_UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+
+
+def answer_filename(question, day: str) -> str:
+    """reeldex-ask-<question slug>-<day>.md; without the slug if nothing ASCII is left."""
+    text = unicodedata.normalize("NFC", str(question or "")).lower().translate(_UMLAUTS)
+    slug = ascii_filename(text, "md", "")[: -len(".md")]
+    return "-".join(x for x in ("reeldex-ask", slug, day) if x) + ".md"
+
+
 def clock(seconds) -> str:
     """0:12 / 1:02:03 for a link label."""
     s = max(0, int(seconds or 0))

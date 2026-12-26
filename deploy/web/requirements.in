@@ -1,0 +1,11 @@
+# What the web app imports. Names only: requirements.txt at the repo root gives the versions.
+# Regenerate requirements.txt in this folder with: scripts/lock.sh
+bcrypt
+fastapi
+uvicorn
+jinja2
+httpx
+psycopg[binary]
+psycopg-pool
+pydantic-settings
+pillow

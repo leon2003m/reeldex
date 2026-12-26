@@ -49,6 +49,7 @@ from ..netsafe import (
     TemporaryDNSError,
     WrongTypeError,
     fetch,
+    status_is_temporary,
 )
 from ..urls import reddit_user_agent
 from . import nonvideo
@@ -430,7 +431,8 @@ def _call(s: Settings, url: str, **kw) -> Fetched:
     RuntimeError (retry: 429, 5xx, timeouts, DNS) or Unreadable (anything else permanent)."""
     host = _host(url) or "reddit"
     if time.monotonic() < _RATE_UNTIL.get(host, 0.0):
-        raise RuntimeError(f"{host} rate limit: waiting for the window to reset")
+        raise RuntimeError(f"{host} rate limit: waiting for the window to reset"
+                           ) from HTTPStatusError(429)
     try:
         f = fetch(url, max_bytes=s.reddit_max_bytes, timeout=s.page_timeout_s,
                   user_agent=reddit_user_agent(), accept_types=JSON_TYPES, **kw)  # fmt: skip
@@ -439,7 +441,7 @@ def _call(s: Settings, url: str, **kw) -> Fetched:
             raise RedditAuth(f"{host} answered HTTP {e.status}") from e
         if e.status in (404, 410):
             raise Gone(f"{host} answered HTTP {e.status}") from e
-        if e.status in nonvideo.TRANSIENT_STATUS or e.status >= 500:
+        if status_is_temporary(e.status):
             if e.status == 429:
                 _RATE_UNTIL[host] = time.monotonic() + min(e.retry_after or 60.0, 600.0)
             raise RuntimeError(f"{host} answered HTTP {e.status}") from e

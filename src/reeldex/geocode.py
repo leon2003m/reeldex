@@ -764,7 +764,8 @@ def geocode_entries(
         deferred = gate.denied > denied and (res is None or res["confidence"] == "city")
         conn.execute(
             "UPDATE entries SET payload = %s, lat = %s, lon = %s, geo_label = %s, "
-            "geo_source = %s, geo_confidence = %s, geocoded_at = now(), geo_query = %s "
+            "geo_source = %s, geo_confidence = %s, geocoded_at = now(), geo_query = %s, "
+            "dup_scanned_at = NULL "  # the place may have moved: compare it again
             "WHERE id = %s AND geo_source IS DISTINCT FROM 'manual'",
             (Jsonb(payload), res and res["lat"], res and res["lon"], res and res["label"],
              source, res and res["confidence"], None if deferred else query_signature(payload),
@@ -818,7 +819,7 @@ def set_manual(conn, uid, entry_id, lat: float, lon: float, label: str | None) -
     label = "".join(c for c in (label or "") if c.isprintable()).strip()[:LABEL_MAX] or None
     cur = conn.execute(
         "UPDATE entries SET lat = %s, lon = %s, geo_label = %s, geo_source = %s, "
-        "geo_confidence = 'exact', geocoded_at = now(), geo_query = NULL "
+        "geo_confidence = 'exact', geocoded_at = now(), geo_query = NULL, dup_scanned_at = NULL "
         "WHERE id = %s AND user_id = %s AND type = 'place'",
         (lat, lon, label, MANUAL, entry_id, uid),
     )
@@ -832,7 +833,7 @@ def clear_location(conn, uid, entry_id) -> bool:
     `geocode --force` does). False when there is no such place."""
     cur = conn.execute(
         "UPDATE entries SET lat = NULL, lon = NULL, geo_label = NULL, geo_confidence = NULL, "
-        "geocoded_at = NULL, "
+        "geocoded_at = NULL, dup_scanned_at = NULL, "
         "geo_query = CASE WHEN geo_source = %s THEN NULL ELSE geo_query END, "
         "geo_source = NULL "
         "WHERE id = %s AND user_id = %s AND type = 'place'",

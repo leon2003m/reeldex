@@ -32,9 +32,11 @@ class MergeError(ValueError):
 def _better_geo(kept: dict, other: dict) -> bool:
     if kept["geo_source"] == "manual" or other["lat"] is None:
         return False
+    if other["geo_source"] == "manual":
+        return True  # the owner's pin wins over an automatic position
     if kept["lat"] is not None and kept["geo_confidence"] != "city":
         return False
-    return other["geo_source"] == "manual" or other["geo_confidence"] == "exact"
+    return other["geo_confidence"] == "exact"
 
 
 def _merge_dates(conn: psycopg.Connection, kept_id: uuid.UUID, merged_ids: list[uuid.UUID]) -> None:
@@ -73,6 +75,62 @@ def _merge_dates(conn: psycopg.Connection, kept_id: uuid.UUID, merged_ids: list[
         conn.execute("UPDATE entry_dates SET entry_id = %s WHERE id = %s", (kept_id, r["id"]))
 
 
+def _carry_rejections(
+    conn: psycopg.Connection, user_id: uuid.UUID, keep_id: uuid.UUID, merge_ids: list[uuid.UUID]
+) -> None:
+    """"Not the same" of a merged entry is now true for the kept one. The rows of the merged
+    entry go away with it, so write them again for the kept entry."""
+    from .dedupe import _pair  # late: dedupe imports this module
+
+    for r in conn.execute(
+        "SELECT entry_a, entry_b, reason FROM entry_pair_checks WHERE user_id = %s "
+        "AND decision = 'rejected' AND (entry_a = ANY(%s) OR entry_b = ANY(%s))",
+        (user_id, merge_ids, merge_ids),
+    ).fetchall():
+        other = r["entry_b"] if r["entry_a"] in merge_ids else r["entry_a"]
+        if other == keep_id or other in merge_ids:
+            continue
+        conn.execute(
+            "INSERT INTO entry_pair_checks (user_id, entry_a, entry_b, decision, reason) "
+            "VALUES (%s, %s, %s, 'rejected', %s) ON CONFLICT (entry_a, entry_b) DO UPDATE SET "
+            "decision = 'rejected', reason = EXCLUDED.reason, checked_at = now()",
+            (user_id, *_pair(keep_id, other), r["reason"]),
+        )
+
+
+_MENU = ("menu_state, menu_url, menu_kind, menu_text, menu_pdf, menu_hash, menu_origin, "
+         "menu_rules, menu_fetched_at, menu_checked_at, menu_fails")
+
+
+def _merge_website(
+    conn: psycopg.Connection, keep_id: uuid.UUID, merge_ids: list[uuid.UUID]
+) -> None:
+    """Homepage and menu: one row per entry. Our menu copy lives in that row, so it goes away
+    with a merged entry. The kept entry's row stays. Without one, a merged row moves over. A kept
+    row without a menu takes the menu of a merged row."""
+    pick = conn.execute(
+        "SELECT entry_id, menu_state FROM entry_websites WHERE entry_id = ANY(%s) "
+        "ORDER BY CASE WHEN menu_state = 'set' THEN 0 WHEN state = 'set' THEN 1 ELSE 2 END, "
+        "entry_id LIMIT 1", (merge_ids,)
+    ).fetchone()  # fmt: skip
+    if pick is None:
+        return
+    has = conn.execute(
+        "SELECT menu_state FROM entry_websites WHERE entry_id = %s", (keep_id,)
+    ).fetchone()
+    if has is None:
+        conn.execute(
+            "UPDATE entry_websites SET entry_id = %s WHERE entry_id = %s",
+            (keep_id, pick["entry_id"]),
+        )
+    elif has["menu_state"] != "set" and pick["menu_state"] == "set":
+        conn.execute(
+            f"UPDATE entry_websites SET food = %s, ({_MENU}) = "  # noqa: S608
+            f"(SELECT {_MENU} FROM entry_websites WHERE entry_id = %s) WHERE entry_id = %s",
+            (True, pick["entry_id"], keep_id),
+        )
+
+
 def merge_entries(
     conn: psycopg.Connection,
     settings: Settings,
@@ -86,9 +144,11 @@ def merge_entries(
     changes nothing) when an id is missing or another user's, the kept id is among the merged
     ones, the types differ, or the owner's notes would not fit into one.
 
-    Evidence, own images, automatic photo, dates and notes move to the kept entry. The payload is
-    merged like a re-run does (kept wins, gaps filled, lists unioned), confidence is the maximum,
-    a manual location of the kept entry stays and otherwise a better one is taken, the cover
+    Evidence, own images, automatic photo, dates, notes and the menu copy move to the kept entry.
+    The payload is merged like a re-run does (kept wins, gaps filled, lists unioned), confidence
+    is the maximum, a manual location of the kept entry stays, otherwise a manual one of a merged
+    entry or
+    a better automatic one is taken, the cover
     stays if set. The status of the kept entry stays unless it is `new` (then the first merged
     entry's status that is not `new` is taken). Natural keys (and aliases) of the merged entries
     become aliases of the kept one.
@@ -167,6 +227,15 @@ def merge_entries(
         "UPDATE entry_images SET entry_id = %s WHERE entry_id = ANY(%s)", (keep_id, merge_ids)
     )
     _merge_dates(conn, keep_id, merge_ids)
+    # Collections: the kept entry joins every collection of the merged ones (earliest date wins).
+    conn.execute(
+        "INSERT INTO collection_entries (collection_id, entry_id, user_id, added_at) "
+        "SELECT collection_id, %s, user_id, min(added_at) FROM collection_entries "
+        "WHERE entry_id = ANY(%s) GROUP BY collection_id, user_id "
+        "ON CONFLICT (collection_id, entry_id) DO UPDATE SET "
+        "added_at = LEAST(collection_entries.added_at, EXCLUDED.added_at)",
+        (keep_id, merge_ids),
+    )
 
     # automatic photo (one row per entry): the kept entry's stays unless it is a mere "none" and
     # a merged entry has a picture; the rest is deleted with the merged entry (files purged)
@@ -185,6 +254,8 @@ def merge_entries(
             (keep_id, pick["entry_id"]),
         )
 
+    _merge_website(conn, keep_id, merge_ids)
+
     if moves_note:
         conn.execute("DELETE FROM entry_notes WHERE entry_id = ANY(%s)", (all_ids,))
         conn.execute(
@@ -192,7 +263,8 @@ def merge_entries(
             (user_id, keep_id, note),
         )
 
-    geo = next((r for r in merged if _better_geo(kept, r)), None)
+    better = [r for r in merged if _better_geo(kept, r)]
+    geo = next((r for r in better if r["geo_source"] == "manual"), next(iter(better), None))
     if geo is not None:
         conn.execute(
             f"UPDATE entries SET {', '.join(f'{c} = %s' for c in _GEO)} WHERE id = %s",  # noqa: S608
@@ -231,6 +303,7 @@ def merge_entries(
             log(logger, logging.INFO, "vault note kept: has owner notes", note=rel)
             continue
         doomed.append(path)
+    _carry_rejections(conn, user_id, keep_id, merge_ids)
     conn.execute("DELETE FROM entries WHERE id = ANY(%s)", (merge_ids,))  # aliases cascade
     for k in sorted(keys):
         conn.execute(

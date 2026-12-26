@@ -24,7 +24,8 @@ to reinstall the app on your phone.
 - Read the section about database roles in `deploy/prod/README.md` before the deploy.
 - Make a database dump first.
 - Create the three secret files `pg_app_password`, `pg_web_password` and `pg_export_password`.
-  Without them, the postgres image keeps the old single superuser and logs one line.
+  The prod `compose.yaml` mounts them as secrets, so the stack does not start without them. Only
+  a stack without these mounts keeps the old single superuser; the postgres image then logs one line.
 - Deploy the postgres image first and check its log for "are set up". Then start the other
   services with their new database settings.
 - The database password can now come from a file: `REELDEX_DATABASE_PASSWORD_FILE`.

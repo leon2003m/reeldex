@@ -4,9 +4,10 @@
 # yt-dlp.yaml, because it needs a daily run). Ranged dependencies (>=, <, no
 # version) are left alone on purpose: they are not pins.
 #
-# Pins live in more than one file (pyproject.toml, deploy/web/Dockerfile,
-# deploy/radicale/Dockerfile, services/asr/*): every file that carries a pin is listed
-# in its target, so they move together. The services/asr pins can differ from the main package
+# Pins live in more than one file (pyproject.toml, deploy/radicale/requirements.in,
+# services/asr/*): every file that carries a pin is listed in its target, so they move
+# together. The last target (lock) writes the lock files again, in the same pull request.
+# The services/asr pins can differ from the main package
 # (fastapi 0.162.1 there, 0.162.2 here); after a bump they converge.
 #
 # The pypi source returns the newest release on PyPI. CI (ruff + pytest) runs
@@ -171,8 +172,6 @@ targets:
     spec:
       files:
         - pyproject.toml
-        - deploy/web/Dockerfile
-        - deploy/radicale/Dockerfile
       matchpattern: 'bcrypt==[0-9][0-9A-Za-z.]*'
       replacepattern: 'bcrypt=={{ source "bcrypt" }}'
   icalendar:
@@ -196,7 +195,7 @@ targets:
     {{- end }}
     spec:
       files:
-        - deploy/radicale/Dockerfile
+        - deploy/radicale/requirements.in
       matchpattern: 'radicale==[0-9][0-9A-Za-z.]*'
       replacepattern: 'radicale=={{ source "radicale" }}'
   httpx:
@@ -209,7 +208,6 @@ targets:
     spec:
       files:
         - pyproject.toml
-        - deploy/web/Dockerfile
         - services/asr/pyproject.toml
         - services/asr/requirements.txt
       matchpattern: 'httpx==[0-9][0-9A-Za-z.]*'
@@ -272,7 +270,6 @@ targets:
     spec:
       files:
         - pyproject.toml
-        - deploy/web/Dockerfile
         - services/asr/pyproject.toml
         - services/asr/requirements.txt
       matchpattern: 'fastapi==[0-9][0-9A-Za-z.]*'
@@ -287,7 +284,6 @@ targets:
     spec:
       files:
         - pyproject.toml
-        - deploy/web/Dockerfile
         - services/asr/pyproject.toml
         - services/asr/requirements.txt
       matchpattern: 'uvicorn==[0-9][0-9A-Za-z.]*'
@@ -302,7 +298,6 @@ targets:
     spec:
       files:
         - pyproject.toml
-        - deploy/web/Dockerfile
       matchpattern: 'jinja2==[0-9][0-9A-Za-z.]*'
       replacepattern: 'jinja2=={{ source "jinja2" }}'
   respx:
@@ -327,7 +322,6 @@ targets:
     spec:
       files:
         - pyproject.toml
-        - deploy/web/Dockerfile
       matchpattern: 'pillow==[0-9][0-9A-Za-z.]*'
       replacepattern: 'pillow=={{ source "pillow" }}'
   python-multipart:
@@ -404,3 +398,22 @@ targets:
         - services/asr/requirements-dev.txt
       matchpattern: 'pytest==[0-9][0-9A-Za-z.]*'
       replacepattern: 'pytest=={{ source "pytest" }}'
+  lock:
+    name: 'Python lock files'
+    kind: shell
+    disablesourceinput: true
+    dependson: ['pypdf', 'bcrypt', 'icalendar', 'radicale', 'httpx', 'onnxruntime', 'rapidocr', 'trafilatura', 'matrix-nio', 'fastapi', 'uvicorn', 'jinja2', 'respx', 'pillow', 'python-multipart', 'numpy', 'sherpa-onnx', 'sherpa-onnx-dockerfile-version', 'sherpa-onnx-dockerfile-sha256', 'pytest']
+    {{- if .scm.enabled }}
+    scmid: forgejo
+    {{- end }}
+    spec:
+      # Writes the lock files from the new pins. Needs uv and python3 in the job.
+      command: sh -c 'test "$DRY_RUN" = true || scripts/lock.sh'
+      changedif:
+        kind: file/checksum
+        spec:
+          files:
+            - requirements.txt
+            - requirements-dev.txt
+            - deploy/web/requirements.txt
+            - deploy/radicale/requirements.txt

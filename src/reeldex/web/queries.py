@@ -4,7 +4,7 @@ import math
 import re
 import uuid
 
-from .. import db, geocode
+from .. import db, geocode, vectors
 from ..llm import LLMError, embed
 from . import lookup
 
@@ -664,3 +664,46 @@ def _semantic_sqlite(conn, uid, vec: list[float], limit: int,
         out.append(r)
     out.sort(key=lambda r: r["dist"])
     return out[:limit]
+
+
+def entry_cards(conn, uid, ids: list) -> dict:
+    """The user's entries `ids` as list rows (macros.entry_row), by id."""
+    if not ids:
+        return {}
+    rows = conn.execute(
+        f"SELECT e.id, e.type, e.natural_key, {cover_payload(conn)}, e.created_at, e.status, "
+        "e.geo_label, e.geo_source, e.cover_image_id, k.label AS kind_label "
+        "FROM entries e LEFT JOIN kinds k ON k.id = e.kind_id AND k.user_id = e.user_id "
+        "WHERE e.user_id = %s AND e.id = ANY(%s)",
+        (uid, list(ids)),
+    ).fetchall()
+    return {r["id"]: r for r in rows}
+
+
+def similar_entries(conn, uid, eid: uuid.UUID, max_dist: float, limit: int = 5) -> list[dict]:
+    """The user's entries closest in meaning to `eid` (never itself), nearest first, none
+    further than `max_dist` (cosine distance). Any type: a tool and an idea about one topic
+    belong together."""
+    mine = conn.execute(
+        "SELECT embedding FROM entries WHERE id = %s AND user_id = %s", (eid, uid)
+    ).fetchone()
+    if mine is None or mine["embedding"] is None:
+        return []  # nothing to compare with: do not look at the other entries
+    if db.is_sqlite(conn):
+        own = vectors.unit(mine["embedding"])
+        rows = conn.execute(
+            "SELECT id, embedding FROM entries WHERE user_id = %s AND embedding IS NOT NULL", (uid,)
+        ).fetchall()
+        near = sorted((vectors.distance(own, vectors.unit(r["embedding"])), str(r["id"]), r["id"])
+                      for r in rows if r["id"] != eid)
+        ids = [i for d, _, i in near[:limit] if d <= max_dist]
+    else:
+        ids = [r["id"] for r in conn.execute(
+            "SELECT id FROM (SELECT e.id, e.embedding <=> (SELECT embedding FROM entries "
+            "WHERE id = %s AND user_id = %s) AS dist FROM entries e WHERE e.user_id = %s "
+            "AND e.id <> %s AND e.embedding IS NOT NULL ORDER BY dist LIMIT %s) n "
+            "WHERE dist <= %s ORDER BY dist",
+            (eid, uid, uid, eid, limit, max_dist),
+        )]
+    cards = entry_cards(conn, uid, ids)
+    return [cards[i] for i in ids if i in cards]

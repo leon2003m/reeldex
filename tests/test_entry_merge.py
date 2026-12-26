@@ -2,6 +2,7 @@
 nothing, and a re-run of a video that extracts an old name lands on the kept entry."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from psycopg.types.json import Jsonb
@@ -149,6 +150,19 @@ def test_manual_location_of_kept_wins(conn, settings, two):
     assert rows(conn, "SELECT lat FROM entries")[0]["lat"] == 1
 
 
+def test_manual_location_of_merged_wins_over_automatic(conn, settings, two):
+    uid, keep, gone = two["uid"], two["keep"], two["gone"]
+    pinned = add_entry(conn, uid, "tollwood pinned")
+    for eid, lat, source in ((keep, 48.1, "photon"), (gone, 48.2, "photon"),
+                             (pinned, 48.3, "manual")):
+        conn.execute("UPDATE entries SET lat = %s, lon = 11.5, geo_source = %s, "
+                     "geo_confidence = 'exact' WHERE id = %s", (lat, source, eid))  # fmt: skip
+    conn.commit()
+    merge_entries(conn, settings, uid, keep, [gone, pinned])
+    e = rows(conn, "SELECT lat, geo_source FROM entries")[0]
+    assert (e["lat"], e["geo_source"]) == (48.3, "manual")
+
+
 def test_owner_note_and_manual_date_survive_collisions(conn, settings, two):
     uid, keep, gone = two["uid"], two["keep"], two["gone"]
     add_note(conn, uid, keep, "kept note")
@@ -252,3 +266,63 @@ def test_real_row_wins_over_alias(conn, settings, two):
     run_stage(conn, settings, two["b"], "upsert")
     assert len(rows(conn, "SELECT 1 FROM evidence WHERE entry_id = %s", real)) == 1
     assert len(rows(conn, "SELECT 1 FROM evidence WHERE entry_id = %s", two["keep"])) == 1
+
+
+def test_merge_keeps_collection_membership(conn, settings, two):
+    uid, keep, gone = two["uid"], two["keep"], two["gone"]
+    both, only_gone = new_id(), new_id()
+    for cid, name in ((both, "Both"), (only_gone, "Only gone")):
+        conn.execute("INSERT INTO collections (id, user_id, name) VALUES (%s,%s,%s)",
+                     (cid, uid, name))
+    early, late = datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 6, 1, tzinfo=UTC)
+    for cid, eid, added in ((both, keep, late), (both, gone, early), (only_gone, gone, late)):
+        conn.execute("INSERT INTO collection_entries (collection_id, entry_id, user_id, added_at) "
+                     "VALUES (%s,%s,%s,%s)", (cid, eid, uid, added))
+    conn.commit()
+    merge_entries(conn, settings, uid, keep, [gone])
+    got = rows(conn, "SELECT collection_id, entry_id, added_at FROM collection_entries")
+    assert sorted((r["collection_id"], r["entry_id"], r["added_at"]) for r in got) == sorted(
+        [(both, keep, early), (only_gone, keep, late)])
+
+
+def add_website(conn, uid, eid, url=None, menu=None):
+    conn.execute(
+        "INSERT INTO entry_websites (entry_id, user_id, state, url, food) "
+        "VALUES (%s,%s,%s,%s,%s)", (eid, uid, "set" if url else "none", url, False))
+    if menu:
+        conn.execute(
+            "UPDATE entry_websites SET food = %s, menu_state = 'set', menu_url = %s, "
+            "menu_kind = 'pdf', menu_text = %s, menu_pdf = %s WHERE entry_id = %s",
+            (True, f"https://{menu}.example/m.pdf", menu, menu.encode(), eid))
+    conn.commit()
+
+
+def websites(conn):
+    return [(r["entry_id"], r["url"], r["menu_text"], bytes(r["menu_pdf"] or b""))
+            for r in rows(conn, "SELECT * FROM entry_websites")]
+
+
+@pytest.mark.parametrize(("kept", "merged", "want"), [
+    (None, {"url": "https://m.example", "menu": "old"}, ("https://m.example", "old")),
+    ({"url": "https://k.example", "menu": "new"}, {"url": "https://m.example", "menu": "old"},
+     ("https://k.example", "new")),
+    ({"url": "https://k.example"}, {"menu": "old"}, ("https://k.example", "old")),
+    ({}, {"url": "https://m.example"}, (None, None)),
+])  # fmt: skip
+def test_the_menu_copy_survives_a_merge(conn, settings, two, kept, merged, want):
+    uid, keep, gone = two["uid"], two["keep"], two["gone"]
+    if kept is not None:
+        add_website(conn, uid, keep, **kept)
+    add_website(conn, uid, gone, **merged)
+    merge_entries(conn, settings, uid, keep, [gone])
+    url, menu = want
+    assert websites(conn) == [(keep, url, menu, (menu or "").encode())]
+
+
+def test_the_merged_row_with_a_menu_wins(conn, settings, two):
+    uid, keep, gone = two["uid"], two["keep"], two["gone"]
+    third = add_entry(conn, uid, "tollwood market")
+    add_website(conn, uid, third, url="https://t.example")
+    add_website(conn, uid, gone, menu="old")
+    merge_entries(conn, settings, uid, keep, [third, gone])
+    assert websites(conn) == [(keep, None, "old", b"old")]

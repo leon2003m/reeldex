@@ -21,12 +21,21 @@ pull requests only, no auto-merge. reeldex has no Go, so the Go install and
 | `updatecli-values/values.yaml` | Owner, repository, target branch, bot identity, commit footers. |
 | `updatecli-values/local.yaml` | Dry-run override: `scm.enabled: false`. |
 | `docker-images.yaml` | Image pins: oauth2-proxy and searxng (tag + digest), pgvector, temurin and llama.cpp (tag only), and the rolling digest of `alpine:3.24`. Covers `deploy/worker`, `deploy/web`, `deploy/postgres`, `deploy/radicale`, `services/asr` Dockerfiles, `deploy/dev/*.yaml`, `scripts/photon_country.sh`, and the CI workflow. |
-| `pypi.yaml` | Every exact `==` pin (pyproject.toml, `deploy/web/Dockerfile`, `deploy/radicale/Dockerfile`, `services/asr/pyproject.toml`, `requirements*.txt`) except yt-dlp. A new pin needs a new source and target here. One PR. Ranged dependencies are not touched. |
+| `pypi.yaml` | Every exact `==` pin (pyproject.toml, `deploy/radicale/requirements.in`, `services/asr/pyproject.toml`, `requirements*.txt` of ASR) except yt-dlp. A new pin needs a new source and target here, and its id in the `dependson` list of the `lock` target. One PR. Ranged dependencies are not touched. |
 | `yt-dlp.yaml` | The yt-dlp pin alone, so it can have its own daily PR. |
 | `tools.yaml` | Version + sha256 in one PR: updatecli (workflow), go-pmtiles (`scripts/fetch_tiles.sh`); whisper.cpp tag + commit (`services/asr/Dockerfile`, `Dockerfile.cuda`); FFmpeg (9.0.x only) and dav1d (`deploy/worker/Dockerfile`); pgvector source (`deploy/postgres/Dockerfile`). Each tool gets its own PR. A pgvector PR also needs a new `ALTER EXTENSION vector UPDATE` migration; add it by hand. |
 
 One YAML document is one pipeline is one pull request. The manifest files are
 Go templates: do not write double curly braces in comments.
+
+## Python lock files
+
+The `lock` target of `pypi.yaml` and `yt-dlp.yaml` runs `scripts/lock.sh`, so the pull request has the
+new pins and the new lock files. CI fails when a lock file does not match its inputs. If the target
+fails, run `scripts/lock.sh` on the PR branch and commit the result.
+
+The lock target keeps the versions of indirect packages. To get their newest releases (for example
+after a CVE report), run `scripts/lock.sh --upgrade` and open a pull request.
 
 ## Secrets and variables
 
