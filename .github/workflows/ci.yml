@@ -1,0 +1,209 @@
+name: CI
+
+# Lint, tests, leak gate and image build on GitHub-hosted runners.
+# House rules: no Node.js, so no action steps at all. Plain shell only.
+# The Python jobs run in the same Alpine image as the app images (via docker run).
+
+on:
+  push:
+    branches: [main, ui/split-view, 'feat/**', 'fix/**', 'ci/**']
+    tags: ['v*']
+  pull_request:
+    branches: [main, ui/split-view]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # A new push cancels the older run, except for tags (release images).
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  # Same digest as the ALPINE_* defaults in deploy/*/Dockerfile.
+  ALPINE_IMAGE: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  REPO: ${{ github.repository }}
+  SHA: ${{ github.sha }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        run: |
+          set -eu
+          git init -q .
+          git fetch -q --depth=1 "https://github.com/$REPO" "$SHA"
+          git checkout -q "$SHA"
+      - name: ruff, lock files, web and Radicale imports
+        run: |
+          docker run --rm -v "$PWD":/work -e PIP_NO_CACHE_DIR=1 -e PIP_DISABLE_PIP_VERSION_CHECK=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 "$ALPINE_IMAGE" sh /work/.github/ci/lint.sh
+
+  test-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        # Upstream pgvector image (PostgreSQL 17), pinned by digest.
+        image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        env:
+          POSTGRES_USER: reeldex
+          POSTGRES_DB: reeldex
+          # Throwaway server for this job, loopback only on the runner.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U reeldex"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - name: Checkout
+        run: |
+          set -eu
+          git init -q .
+          git fetch -q --depth=1 "https://github.com/$REPO" "$SHA"
+          git checkout -q "$SHA"
+      - name: pytest (Postgres)
+        # tests/conftest.py creates and drops its own database on this server.
+        # --network host: the container reaches the service on 127.0.0.1.
+        run: |
+          docker run --rm --network host -v "$PWD":/work \
+            -e REELDEX_DATABASE_URL=postgresql://reeldex@127.0.0.1:5432/reeldex \
+            -e PIP_NO_CACHE_DIR=1 -e PIP_DISABLE_PIP_VERSION_CHECK=1 -e PYTHONDONTWRITEBYTECODE=1 \
+            "$ALPINE_IMAGE" sh /work/.github/ci/test.sh
+
+  test-sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        run: |
+          set -eu
+          git init -q .
+          git fetch -q --depth=1 "https://github.com/$REPO" "$SHA"
+          git checkout -q "$SHA"
+      - name: pytest (SQLite)
+        run: |
+          docker run --rm -v "$PWD":/work -e REELDEX_TEST_DB=sqlite \
+            -e PIP_NO_CACHE_DIR=1 -e PIP_DISABLE_PIP_VERSION_CHECK=1 -e PYTHONDONTWRITEBYTECODE=1 \
+            "$ALPINE_IMAGE" sh /work/.github/ci/test.sh
+
+  leak-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      BEFORE: ${{ github.event.before }}
+      PR_BASE: ${{ github.event.pull_request.base.sha }}
+      LEAK_PATTERNS: ${{ secrets.LEAK_PATTERNS }}
+    steps:
+      - name: Checkout (full history)
+        run: |
+          set -eu
+          git init -q .
+          git fetch -q "https://github.com/$REPO" "+refs/heads/*:refs/remotes/origin/*" "$SHA"
+          git checkout -q "$SHA"
+      - name: Install gitleaks
+        run: |
+          set -eu
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "/tmp/$f" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
+          curl -fsSL -o /tmp/gitleaks-checksums.txt \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          # The pin above must match the release's checksum file, and the download must match the pin.
+          grep -q "^$GITLEAKS_SHA256  $f\$" /tmp/gitleaks-checksums.txt
+          echo "$GITLEAKS_SHA256  /tmp/$f" | sha256sum -c -
+          mkdir /tmp/gitleaks
+          tar -xzf "/tmp/$f" -C /tmp/gitleaks gitleaks
+          sudo install -m 0755 /tmp/gitleaks/gitleaks /usr/local/bin/gitleaks
+      - name: Scan commits and changed lines
+        run: bash .github/ci/leak-gate.sh "$BEFORE" "$SHA" "$PR_BASE"
+
+  image:
+    # Only on the trunk branches and release tags, after everything else is green.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ui/split-view' || github.ref_type == 'tag')
+    needs: [lint, test-postgres, test-sqlite, leak-gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [web, radicale, postgres, worker]
+    env:
+      TRIVY_VERSION: "0.76.2"
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+      NAME: ${{ matrix.name }}
+      OWNER: ${{ github.repository_owner }}
+      REF_TYPE: ${{ github.ref_type }}
+      REF_NAME: ${{ github.ref_name }}
+    steps:
+      - name: Checkout
+        run: |
+          set -eu
+          git init -q .
+          git fetch -q --depth=1 "https://github.com/$REPO" "$SHA"
+          git checkout -q "$SHA"
+      - name: Build
+        run: |
+          set -eu
+          # Base images come from the Dockerfiles' defaults (Docker Hub, pinned by digest).
+          # The postgres image builds from its own directory, the others from the repo root.
+          ctx=.
+          if [ "$NAME" = postgres ]; then ctx=deploy/postgres; fi
+          docker build --platform linux/amd64 -f "deploy/$NAME/Dockerfile" \
+            -t "local/reeldex-$NAME:$SHA" "$ctx"
+      - name: Install Trivy
+        run: |
+          set -eu
+          f="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL -o "/tmp/$f" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$f"
+          curl -fsSL -o /tmp/trivy-checksums.txt \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt"
+          grep -q "^$TRIVY_SHA256  $f\$" /tmp/trivy-checksums.txt
+          echo "$TRIVY_SHA256  /tmp/$f" | sha256sum -c -
+          mkdir /tmp/trivy
+          tar -xzf "/tmp/$f" -C /tmp/trivy trivy
+          sudo install -m 0755 /tmp/trivy/trivy /usr/local/bin/trivy
+      - name: Scan (Critical blocks)
+        run: |
+          set -eu
+          # The gate is only as good as its database: print its date, stop when it is old.
+          trivy image --download-db-only --no-progress
+          trivy version
+          updated="$(trivy version --format json | tr -d ' \n' \
+            | sed -n 's/.*"VulnerabilityDB":{[^}]*"UpdatedAt":"\([^"]*\)".*/\1/p')"
+          if [ -z "$updated" ]; then echo "Trivy DB date not found" >&2; exit 1; fi
+          age=$(( ($(date -u +%s) - $(date -u -d "$(echo "$updated" | cut -c1-19 | tr T ' ')" +%s)) / 3600 ))
+          echo "Trivy DB of $updated, $age hours old"
+          if [ "$age" -ge 48 ]; then echo "Trivy DB is older than 48 hours" >&2; exit 1; fi
+          docker save -o "/tmp/$NAME.tar" "local/reeldex-$NAME:$SHA"
+          trivy image --skip-db-update --input "/tmp/$NAME.tar" --scanners vuln \
+            --severity CRITICAL --exit-code 1 --no-progress
+          rm "/tmp/$NAME.tar"
+      - name: Push to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -eu
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          # ghcr.io wants lower case.
+          owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          image="ghcr.io/$owner/reeldex-$NAME"
+          docker tag "local/reeldex-$NAME:$SHA" "$image:$SHA"
+          docker push "$image:$SHA"
+          # A git tag (v*) gets the tag name as an additional tag: same image, same digest.
+          if [ "$REF_TYPE" = "tag" ]; then
+            docker tag "local/reeldex-$NAME:$SHA" "$image:$REF_NAME"
+            docker push "$image:$REF_NAME"
+          fi
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$SHA")"
+          echo "pushed $digest"
+          echo "- reeldex-$NAME: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"

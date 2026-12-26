@@ -336,6 +336,16 @@ The worker runs it, marks the job done and enqueues the next registered stage in
 Stages must be idempotent; see `stages/base.py` for `PermanentError` versus retryable errors and for
 using ids, not titles, in paths. Code style: ruff, line length 100.
 
+## CI
+
+CI runs on GitHub Actions (`.github/workflows/ci.yml`), on GitHub-hosted runners, with plain shell steps only (no Node.js, no third-party actions). Jobs:
+
+- **lint**: ruff, checks that the lock files match their inputs (`scripts/lock.sh`), installs the web and Radicale locks into clean venvs and imports both apps.
+- **test-postgres**: the full pytest suite against Postgres 17 with pgvector.
+- **test-sqlite**: the full suite with `REELDEX_TEST_DB=sqlite`.
+- **leak-gate**: gitleaks over the commits of the push, plus a check of the added lines for private infrastructure names. That pattern list is the repository secret `LEAK_PATTERNS` (one extended regex per line), so it is not public.
+- **image**: on pushes to `main`, `ui/split-view` and `v*` tags, after the jobs above pass. Builds the web, radicale, postgres and worker images, scans them with Trivy (Critical blocks) and pushes them to `ghcr.io/<owner>/reeldex-<name>`, tagged with the commit sha (and the tag name for releases).
+
 ## Updating a deployment
 
 Long-running processes (`worker`, `bot`, `telegram`, `web`) apply pending database migrations when

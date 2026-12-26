@@ -1,0 +1,9 @@
+# gitleaks config: the default rules plus the known test placeholders.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake OAuth token in the Reddit test"
+condition = "AND"
+paths = ['''tests/test_reddit\.py''']
+regexes = ['''tok-abcdef-123456''']
